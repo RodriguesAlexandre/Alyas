@@ -58,6 +58,7 @@ export default function NotaIA({ data, save, busy }: { data: any; save: (d: any,
   async function salvar() {
     if (!nota) return;
     const r = registrarNota(data, nota, tirar);
+    if (r.data.history.length <= (data.history || []).length) { setErro('Essa nota parece já estar registrada, então não lancei de novo. Confira em Preços e notas.'); return; }
     if (await save(r.data, 'Compra de ' + money(nota.total) + ' registrada' + (r.tirados ? ' · ' + r.tirados + ' itens saíram da lista' : ''))) { setNota(null); setLink(''); }
   }
   const dup = nota && notaDuplicada(data, nota);

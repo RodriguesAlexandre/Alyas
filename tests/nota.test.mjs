@@ -20,3 +20,7 @@ test('lugar da nota é adivinhado pela loja', async () => {
   assert.equal(lugarDaNota('Loja X', [{ cat: 'Proteínas' }, { cat: 'Proteínas' }]), 'Açougue');
   assert.ok(ehCasaConsumo('Essência Politriz eucalipto 140ml'));
 });
+test('nota lida por foto (sem chave) entra mesmo havendo compras antigas sem chave no BH',async()=>{const {registrarNota,montarNota}=await import('../src/nota-logic.ts');
+ const data={items:[],catalog:[],history:[{id:'old',date:'2026-11-20T12:00:00-03:00',store:'Supermercados BH · Castelo',items:[],total:0,unknown:0}]};
+ const nota=montarNota({store:'Supermercados BH',date:'2026-11-29',total:20,items:[{name:'Café',qty:1,unit:'un',price:20,cat:'Mercearia'}]},new Date('2026-11-29T15:00:00-03:00'));
+ const r=registrarNota(data,nota);assert.equal(r.data.history.length,2);assert.equal(r.itens,1);});
