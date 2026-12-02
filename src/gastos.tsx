@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { TrendingUp, TrendingDown, Receipt, ShoppingCart, CalendarRange, ChevronDown, Plus, Trash2, Target, Bike } from 'lucide-react';
-import { gastos, type Periodo } from './gastos-logic';
+import { gastos, janela, type Periodo } from './gastos-logic';
 import { TODOS_LUGARES as LUGARES, FORA } from './lugar';
 import { quem } from './quem';
 import { constancia, iso } from './rituais-logic';
@@ -26,7 +26,7 @@ export default function Gastos({ data, save, busy, compacto = false, destaque = 
   const delta = g.mesAnterior > 0 ? (g.mesAtual - g.mesAnterior) / g.mesAnterior : 0;
   return <section className="card gastos">
     <div className="section-title"><div><span className="eyebrow">GASTOS DA CASA</span><h2>Para onde vai o dinheiro</h2></div>
-      {!compacto && <div className="chips gastos-periodo">{([['1m', 'Este mês'], ['3m', '3 meses'], ['tudo', 'Tudo']] as [Periodo, string][]).map(([v, l]) => <button key={v} className={periodo === v ? 'selected' : ''} onClick={() => setPeriodo(v)}>{l}</button>)}</div>}</div>
+      {!compacto && <div className="chips gastos-periodo">{([['1m', 'Este mês'], ['ant', 'Mês passado'], ['3m', '3 meses'], ['tudo', 'Tudo']] as [Periodo, string][]).map(([v, l]) => <button key={v} className={periodo === v ? 'selected' : ''} onClick={() => setPeriodo(v)}>{l}</button>)}</div>}</div>
     <div className="gastos-filtros">
       <Multi rotulo="Lugar" todosRotulo="Todos os lugares" opcoes={[...LUGARES]} marcados={todosL ? null : lugares} onMudar={v => setLugares(v ? v : [...LUGARES])} />
       <Multi rotulo="Categoria" todosRotulo="Todas as categorias" opcoes={ordemCats} cores={CORES} marcados={cats} onMudar={setCats} />
@@ -48,12 +48,12 @@ export default function Gastos({ data, save, busy, compacto = false, destaque = 
       <span className="go-nome"><i style={{ background: CORES[o.cat] || '#999' }} />{o.cat}<small>{o.pct >= 1 ? 'passou do limite' : o.pct >= .8 ? 'chegou a ' + Math.round(o.pct * 100) + '%' : ''}</small></span>
       <div className="go-barra"><i style={{ width: Math.min(100, o.pct * 100) + '%' }} /><b style={{ left: '80%' }} /></div>
       <span className="go-valor">{money0(o.gasto)} <small>de {money0(o.limite)}</small></span></div>)}</div></>}
-    <h3 className="gastos-h3">Por mês</h3>
-    <div className="gastos-meses" role="img" aria-label="Gastos por mês">
-      {g.meses.map(m => <div key={m.chave} className={'gm' + (m.atual ? ' atual' : '')}>
+    <h3 className="gastos-h3">Por mês <small>toque num mês para ver só ele</small></h3>
+    <div className="gastos-meses" aria-label="Gastos por mês (toque num mês para filtrar)">
+      {g.meses.map((m, k) => { const v: Periodo = m.atual ? '1m' : k === 4 ? 'ant' : `m:${m.chave}`; const sel = periodo === v; return <button type="button" key={m.chave} className={'gm' + (m.atual ? ' atual' : '') + (sel ? ' sel' : '')} aria-pressed={sel} title={'Ver só ' + m.rotulo} onClick={() => setPeriodo(sel ? '3m' : v)}>
         <span className="gm-valor">{m.total ? money0(m.total) : ''}</span>
         <i style={{ height: Math.max(3, (m.total / maxMes) * 110) + 'px' }} />
-        <small>{m.rotulo}</small></div>)}
+        <small>{m.rotulo}</small></button>; })}
     </div>
     <h3 className="gastos-h3">Por categoria <small>{g.rotuloPeriodo}</small></h3>
     <div className="gastos-cats">{g.categorias.map(c => <div key={c.cat} className="gc">
@@ -117,14 +117,15 @@ const MESES_L = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'ju
 function Destaque({ data, g, periodo, filtrado }: { data: any; g: ReturnType<typeof gastos>; periodo: Periodo; filtrado: boolean }) {
   const hoje = new Date(), cats = g.categorias.slice(0, 4), max = cats[0]?.total || 1, cor = (c: string) => c === 'Mercearia' ? '#b9d39a' : CORES[c] || '#b9b29f';
   const rit = useMemo(() => { let fez = 0, devia = 0; (data.rituais || []).forEach((r: any) => { const c = constancia(r, iso(hoje)); fez += c.fez; devia += c.devia; }); return { fez, devia }; }, [data]);
-  const titulo = periodo === '1m' ? MESES_L[hoje.getMonth()] + ' até agora' : periodo === '3m' ? 'últimos 3 meses' : 'todo o histórico';
-  const meses = periodo === '1m' ? 1 : periodo === '3m' ? 3 : Math.max(1, g.meses.filter(m => m.total > 0).length);
+  const jan = janela(periodo, hoje);
+  const titulo = periodo === '1m' ? MESES_L[hoje.getMonth()] + ' até agora' : jan.rotulo;
+  const meses = jan.meses || Math.max(1, g.meses.filter(m => m.total > 0).length);
   const varia = periodo === '1m' && g.mesAnterior > 0 ? g.mesAtual / g.mesAnterior - 1 : null;
   return <div className="mes-numeros gastos-destaque">
     <span className="eyebrow">{titulo.toUpperCase()}{filtrado ? ' · COM FILTROS' : ''}</span>
     <strong className="mes-total">{money(g.totalPeriodo)}</strong>
     {varia != null ? <span className={'mes-var ' + (varia > 0 ? 'sobe' : 'desce')}>{varia > 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />} {Math.round(Math.abs(varia) * 100)}% vs {MESES_L[(hoje.getMonth() + 11) % 12]} inteiro ({money0(g.mesAnterior)})</span>
-      : periodo !== '1m' && <span className="mes-var neutro">média de {money0(g.totalPeriodo / meses)} por mês</span>}
+      : jan.meses !== 1 && <span className="mes-var neutro">média de {money0(g.totalPeriodo / meses)} por mês</span>}
     {cats.length > 0 && <div className="mes-barras">{cats.map(c => <div key={c.cat}><span><i style={{ background: cor(c.cat) }} />{c.cat}</span><b>{money0(c.total)}</b><em><i style={{ width: Math.max(3, c.total / max * 100) + '%', background: cor(c.cat) }} /></em></div>)}</div>}
     <div className="mes-mini">
       <span><small>Compras</small><b>{g.comprasPeriodo}</b><em>média {money0(g.ticketMedio)}</em></span>

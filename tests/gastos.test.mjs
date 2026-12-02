@@ -45,3 +45,12 @@ test('gastos fora do mercado e orçamento por categoria',()=>{
  assert.deepEqual(g.orcamentos.map(o=>[o.cat,o.pct]),[['Comida pronta',1.2],['Proteínas',.9]]);
  assert.equal(gastos(data,'1m',hoje,['Supermercado']).mesAtual,90);
 });
+test('períodos: mês passado e mês escolhido no gráfico',async()=>{const {gastos}=await import('../src/gastos-logic.ts');
+ const h=(id,date,total)=>({id,date,store:'Supermercados BH',total,items:[{name:'Arroz',cat:'Mercearia',qty:1,unit:'un',price:total,lineTotal:total}]});
+ const data={history:[h('a','2026-12-01T12:00:00-03:00',100),h('b','2026-11-28T12:00:00-03:00',415.29),h('c','2026-10-10T12:00:00-03:00',50)],catalog:[]};
+ const hoje=new Date('2026-12-02T12:00:00-03:00');
+ assert.equal(gastos(data,'ant',hoje).totalPeriodo,415.29);
+ assert.equal(gastos(data,'m:2026-10',hoje).totalPeriodo,50);
+ assert.equal(gastos(data,'1m',hoje).totalPeriodo,100);
+ assert.equal(gastos(data,'3m',hoje).totalPeriodo,565.29);
+ assert.equal(gastos(data,'ant',hoje).rotuloPeriodo,'novembro');});
