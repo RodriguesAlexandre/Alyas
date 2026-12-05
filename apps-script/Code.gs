@@ -148,6 +148,7 @@ function doPost(e) {
 }
 
 function tratar(p) {
+  if (p.action === 'financas') return financas(p); // Farol: chave própria, só leitura
   const chave = PropertiesService.getScriptProperties().getProperty('CHAVE');
   if (!chave) return falha('Planilha ainda não configurada. Rode a função configurar.', 503);
   if (!p.key || String(p.key) !== chave) return falha('Chave da casa inválida. Abra de novo o link do e-mail.', 403);
@@ -471,7 +472,7 @@ const ESPELHOS = [
     linhas: function (d) { const out = []; d.history.forEach(function (h) { if (h.archived) return; h.items.forEach(function (i) { out.push([dataBR(h.date), i.name, i.qty, i.unit, i.price == null ? '' : i.price, i.lineTotal != null ? i.lineTotal : (i.price == null ? '' : Math.round(i.price * i.qty * 100) / 100), i.originalText || '', h.store || '']); }); }); return out; } },
   { aba: 'Cardápio', chave: 'plan', cab: ['Dia', 'Refeição', 'Receita'],
     linhas: function (d) { return Object.keys(d.plan || {}).sort().map(function (k) { const p = k.split('-'); return [DIAS[Number(p[0])] || p[0], p.slice(1).join('-'), d.plan[k].recipe]; }); } },
-  { aba: 'Perfis', chave: 'profiles', cab: ['Nome', 'Porções por refeição', 'Meta kcal', 'Meta proteína (g)', 'Orçamento semanal (R$)'],
+  { aba: 'Perfis', chave: 'profiles', cab: ['Nome', 'Porções por refeição', 'Meta kcal', 'Meta proteína (g)', 'Orçamento mensal (R$)'],
     linhas: function (d) { return d.profiles.map(function (p, i) { return [p.name, p.portions, p.kcal, p.protein, i === 0 ? d.budget : '']; }); }, extra: 'budget' },
   { aba: 'Casa', chave: 'casa', cab: ['Item', 'Categoria', 'Situação', 'Cômodo', 'Marca', 'Modelo', 'Valor (R$)', 'Loja', 'Data da compra', 'Melhor cotação (R$)', 'Fotos', 'Observações'],
     linhas: function (d) { return (d.casa || []).map(function (i) { const c = (i.cotacoes || []).map(function (x) { return x.preco; }).filter(function (v) { return v > 0; }); return [i.name, i.cat, { temos: 'Temos', cotando: 'Cotando', queremos: 'Queremos' }[i.status] || i.status, i.comodo || '', i.marca || '', i.modelo || '', i.preco == null ? '' : i.preco, i.loja || '', i.dataCompra || '', c.length ? Math.min.apply(null, c) : '', (i.fotos || []).length, i.note || '']; }); } },

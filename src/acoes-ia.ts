@@ -101,7 +101,7 @@ export function contexto(data: any) {
   return {
     hoje: hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }), dia_semana_hoje: (hoje.getDay() + 6) % 7,
     pessoas: data.profiles.map((p: any) => ({ nome: p.name, porcoes: p.portions, meta_kcal: p.kcal || null })),
-    alergias: ['camarão'], orcamento_semanal: data.budget,
+    alergias: ['camarão'], orcamento_mensal: data.budget,
     catalogo: (data.catalog || []).map((p: any) => p.name + (p.supply && p.supply !== 'unknown' ? ` [${p.supply}]` : '')),
     lista_de_compras: data.items.map((i: any) => `${i.name} ${i.qty} ${i.unit}${i.checked ? ' (no carrinho)' : ''}`),
     despensa: data.pantry.map((i: any) => `${i.name} ${i.qty} ${i.unit}`),
@@ -164,7 +164,7 @@ export function interpretar(texto: string, data: any): { acoes: Acao[]; resposta
   if (/orcamento|quanto (vai|deu|da|ta|esta|gastamos|gastei)|gasto/.test(t) && !/orcamento (de |para |pra )?r?\$?\s*\d/.test(t)) {
     const soma = (l: any[]) => l.reduce((n, i) => n + (i.price != null ? i.price * i.qty : 0), 0);
     const pend = data.items.filter((i: any) => !i.checked), cart = data.items.filter((i: any) => i.checked), sem = data.items.filter((i: any) => i.price == null).length;
-    return { acoes: [], resposta: `💰 Orçamento da semana: ${dinheiro(data.budget)}.\nNo carrinho: ${dinheiro(soma(cart))} · Lista inteira: ${dinheiro(soma(pend) + soma(cart))}` + (sem ? `\n(${sem} itens ainda sem preço)` : '') };
+    return { acoes: [], resposta: `💰 Orçamento do mês: ${dinheiro(data.budget)}.\nNo carrinho: ${dinheiro(soma(cart))} · Lista inteira: ${dinheiro(soma(pend) + soma(cart))}` + (sem ? `\n(${sem} itens ainda sem preço)` : '') };
   }
   // reposição
   if ((m = t.match(/^(.+?)\s+(?:acabou|acabaram|ta faltando|esta faltando|nao tem mais)$/))) return { acoes: lista(m[1]).map(product => ({ type: 'set_supply', product, status: 'out' as const })) };

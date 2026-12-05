@@ -12,12 +12,12 @@ export function insights(data: any, hoje = new Date()): Insight[] {
   if (!g.compras) return out;
   // ritmo do mês e orçamento
   const dia = hoje.getDate(), diasMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
-  const orcMes = (data.budget || 0) * diasMes / 7;
+  const orcMes = data.budget || 0;
   if (mes.mesAtual > 0 && orcMes > 0) {
     const proj = mes.mesAtual / Math.max(dia, 7) * diasMes;
     out.push(proj > orcMes * 1.05
-      ? { tom: 'alerta', titulo: 'Mês acima do orçamento', texto: `No ritmo atual o mês fecha em ~${money(proj)}, acima dos ~${money(orcMes)} do orçamento semanal de ${money(data.budget)}.` }
-      : { tom: 'bom', titulo: 'Mês dentro do orçamento', texto: `${money(mes.mesAtual)} até agora; no ritmo atual fecha em ~${money(proj)}, dentro dos ~${money(orcMes)} previstos.` });
+      ? { tom: 'alerta', titulo: 'Mês acima do orçamento', texto: `No ritmo atual o mês fecha em ~${money(proj)}, acima do orçamento de ${money(orcMes)} por mês.` }
+      : { tom: 'bom', titulo: 'Mês dentro do orçamento', texto: `${money(mes.mesAtual)} até agora; no ritmo atual fecha em ~${money(proj)}, dentro do orçamento de ${money(orcMes)} por mês.` });
   }
   if (g.mesAnterior > 0 && g.mesAtual > 0 && dia >= 20) {
     const d = (g.mesAtual - g.mesAnterior) / g.mesAnterior;
@@ -55,7 +55,7 @@ export function insights(data: any, hoje = new Date()): Insight[] {
 export function resumoParaIA(data: any, hoje = new Date()) {
   const g = gastos(data, '3m', hoje);
   return [
-    `Orçamento semanal: R$ ${data.budget}. Gasto este mês: R$ ${g.mesAtual.toFixed(2)}; mês passado: R$ ${g.mesAnterior.toFixed(2)}; média por semana (3 meses): R$ ${g.porSemana.toFixed(2)}.`,
+    `Orçamento mensal: R$ ${data.budget}. Gasto este mês: R$ ${g.mesAtual.toFixed(2)}; mês passado: R$ ${g.mesAnterior.toFixed(2)}; média por semana (3 meses): R$ ${g.porSemana.toFixed(2)}.`,
     'Por categoria (3 meses): ' + g.categorias.map(c => `${c.cat} R$ ${c.total.toFixed(2)}`).join('; '),
     'Por lugar: ' + g.lugares.map(l => `${l.lugar} R$ ${l.total.toFixed(2)}`).join('; '),
     'Itens que mais pesam: ' + g.produtos.slice(0, 12).map(p => `${p.nome} R$ ${p.total.toFixed(2)} (${p.vezes}x)`).join('; '),

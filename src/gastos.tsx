@@ -38,7 +38,7 @@ export default function Gastos({ data, save, busy, compacto = false, destaque = 
     {!destaque && <div className="gastos-kpis">
       <div><small><CalendarRange size={14} /> Este mês</small><strong>{money0(g.mesAtual)}</strong><span className={delta > 0 ? 'up' : 'down'}>{!g.mesAtual ? 'nenhuma compra registrada ainda' : g.mesAnterior > 0 ? <>{delta > 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />} {Math.abs(Math.round(delta * 100))}% vs mês passado</> : 'primeiro mês registrado'}</span></div>
       <div><small><Receipt size={14} /> Por compra</small><strong>{money0(g.ticketMedio)}</strong><span>{g.comprasPeriodo} compras no período</span></div>
-      <div><small><ShoppingCart size={14} /> Por semana</small><strong>{money0(g.porSemana)}</strong><span>média do período · orçamento {money0(data.budget)}</span></div>
+      <div><small><ShoppingCart size={14} /> Por semana</small><strong>{money0(g.porSemana)}</strong><span>média do período · orçamento {money0(data.budget)}/mês</span></div>
     </div>}
     {!destaque && (g.comidaMes.total > 0) && <p className="gastos-comida"><Bike size={15} /> Comida este mês: <b>{money0(g.comidaMes.total)}</b> <small>mercado {money0(g.comidaMes.mercado)} + fora de casa {money0(g.comidaMes.fora)}</small></p>}
     {save && !compacto && <div className="gastos-acoes"><button type="button" className="secondary" onClick={() => setFora(!fora)}><Plus size={15} /> Gasto fora do mercado</button><button type="button" className="secondary" onClick={() => setEditOrc(!editOrc)}><Target size={15} /> Limites por categoria</button></div>}
@@ -129,7 +129,7 @@ function Destaque({ data, g, periodo, filtrado }: { data: any; g: ReturnType<typ
     {cats.length > 0 && <div className="mes-barras">{cats.map(c => <div key={c.cat}><span><i style={{ background: cor(c.cat) }} />{c.cat}</span><b>{money0(c.total)}</b><em><i style={{ width: Math.max(3, c.total / max * 100) + '%', background: cor(c.cat) }} /></em></div>)}</div>}
     <div className="mes-mini">
       <span><small>Compras</small><b>{g.comprasPeriodo}</b><em>média {money0(g.ticketMedio)}</em></span>
-      <span><small>Por semana</small><b>{money0(g.porSemana)}</b><em>orçamento {money0(data.budget)}</em></span>
+      <span><small>Por semana</small><b>{money0(g.porSemana)}</b><em>orçamento {money0(data.budget)}/mês</em></span>
       {periodo === '1m' && !filtrado && g.comidaMes.total > 0 ? <span><small>Comida</small><b>{money0(g.comidaMes.total)}</b><em>{g.comidaMes.fora ? money0(g.comidaMes.fora) + ' fora' : 'tudo do mercado'}</em></span>
         : <span><small>Rituais (4 sem.)</small><b>{rit.devia ? Math.round(rit.fez / rit.devia * 100) + '%' : '—'}</b><em>{rit.devia ? `${rit.fez} de ${rit.devia}` : 'sem rituais'}</em></span>}
     </div>
