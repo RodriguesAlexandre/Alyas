@@ -124,3 +124,13 @@ function montarFinancas(data, de, ate) {
   });
   return { lancamentos: lanc, removidos: removidos, resumoMensal: resumoMensal };
 }
+
+/** Rode no editor: confere o que o Farol vai receber nos últimos 30 dias (só contagens e totais, sem chave). */
+function testarFinancas() {
+  const hoje = Utilities.formatDate(new Date(), FAROL_TZ, 'yyyy-MM-dd');
+  const de = Utilities.formatDate(new Date(Date.now() - 29 * 864e5), FAROL_TZ, 'yyyy-MM-dd');
+  const r = montarFinancas(lerCasa().data || {}, de, hoje);
+  const soma = r.lancamentos.reduce(function (a, l) { return a + Math.round(l.valor * 100); }, 0) / 100;
+  const ruins = r.lancamentos.filter(function (l) { return l.porCategoria.reduce(function (a, c) { return a + Math.round(c.valor * 100); }, 0) !== Math.round(l.valor * 100); }).length;
+  Logger.log(JSON.stringify({ de: de, ate: hoje, lancamentos: r.lancamentos.length, total: soma, removidos: r.removidos.length, meses: r.resumoMensal, somaPorCategoriaErrada: ruins, exemplo: r.lancamentos[0] }));
+}
