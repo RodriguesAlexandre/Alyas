@@ -6,6 +6,7 @@ import { sameProduct } from './product-identity.ts';
 const UNID = ['un', 'g', 'kg', 'ml', 'L', 'fatia', 'pacote'];
 const CATS = ['Hortifruti', 'Proteínas', 'Laticínios', 'Mercearia', 'Bebidas', 'Limpeza', 'Higiene', 'Utilidades', 'Casa e bem-estar', 'Outros'];
 const num = (v: any) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(String(v ?? '').replace(',', '.')));
+export const PAGAMENTOS = ['Cartão de crédito','Cartão de débito','Pix','Dinheiro','Vale-alimentação','Outros'];
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export function montarNota(n: any, agora = new Date()) {
@@ -22,6 +23,7 @@ export function montarNota(n: any, agora = new Date()) {
   return {
     id: 'nota-' + agora.getTime().toString(36), date: dia, store: String(n.store || 'Mercado').slice(0, 100), lugar: lugarDaNota(String(n.store || ''), items),
     ...(n.ref ? { receiptRef: String(n.ref).replace(/\s+/g, '').slice(0, 100) } : {}),
+    ...(PAGAMENTOS.includes(n.pagamento) ? { pagamento: n.pagamento } : {}),
     total, unknown: 0, items, importBatch: 'nota-ia', ...(Math.abs(soma - total) > 0.05 ? { reviewNote: 'Soma dos itens ' + soma.toFixed(2).replace('.', ',') + ' (desconto ou item ilegível)' } : {}),
   };
 }
