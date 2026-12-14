@@ -31,6 +31,7 @@ function montarRelatorio(d, ini, fim, op) {
   const ritFez = rituais.reduce(function (a, r) { return a + r.fez; }, 0), ritDevia = rituais.reduce(function (a, r) { return a + r.devia; }, 0);
   const consertos = []; (d.casa || []).forEach(function (i) { (i.manutencoes || []).forEach(function (m) { const t = new Date(m.data); if (t >= ini && t < fim) consertos.push({ item: i.name, texto: m.texto, valor: m.valor || 0 }); }); });
   const comprasCasa = (d.casa || []).filter(function (i) { return i.status === 'temos' && i.dataCompra && new Date(i.dataCompra + 'T12:00:00') >= ini && new Date(i.dataCompra + 'T12:00:00') < fim; });
+  const tr = typeof resumoTreinosMes === 'function' ? resumoTreinosMes(d, ini, fim) : null;
   // insights automáticos
   const insights = [];
   if (variacao != null) insights.push(variacao > 0.05 ? ['▲', '#b91c1c', 'Gastaram ' + pct(variacao) + ' a mais que em ' + REL_MESES[antIni.getMonth()] + ' (' + brl(total - totalAnt) + ').'] : variacao < -0.05 ? ['▼', '#2f6b2f', 'Economizaram ' + pct(-variacao) + ' em relação a ' + REL_MESES[antIni.getMonth()] + ' (' + brl(totalAnt - total) + ' a menos).'] : ['=', '#1f3d30', 'Gasto estável em relação a ' + REL_MESES[antIni.getMonth()] + '.']);
@@ -38,6 +39,7 @@ function montarRelatorio(d, ini, fim, op) {
   if (subiu) insights.push(['●', REL_CORES[subiu[0]] || '#1f3d30', subiu[0] + ' foi o que mais subiu: +' + brl(subiu[1]) + ' no mês.']);
   Object.keys(orc).forEach(function (k) { if (orc[k] > 0 && (cats[k] || 0) > orc[k]) insights.push(['!', '#b91c1c', k + ' passou do limite: ' + brl(cats[k]) + ' de ' + brl(orc[k]) + '.']); });
   if (comidaFora > 0 && comidaMerc + comidaFora > 0) insights.push(['●', '#e0662e', pct(comidaFora / (comidaMerc + comidaFora)) + ' da comida veio de fora de casa (' + brl(comidaFora) + ').']);
+  if (tr && tr.plan) insights.push(['💪', '#1f3d30', 'Treinos: ' + tr.pessoas.map(function (p) { return p.q + ' ' + p.feitos + ' de ' + tr.plan; }).join(', ') + (tr.juntos ? ' · ' + tr.juntos + ' juntos' : '') + '.']);
   if (ritDevia) insights.push(['✓', '#2f6b2f', 'Rituais da casa: ' + ritFez + ' de ' + ritDevia + ' feitos (' + pct(ritFez / ritDevia) + ').']);
 
   // ---------- blocos visuais ----------
@@ -87,6 +89,14 @@ function montarRelatorio(d, ini, fim, op) {
     (topProd ? card(titulo('Top 5', 'O que mais pesou no bolso') + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + topProd + '</table>') : '') +
     // rituais
     (ritHtml ? card(titulo('Rituais da casa', ritFez + ' de ' + ritDevia + ' feitos no mês') + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + ritHtml + '</table>') : '') +
+    // treinos
+    (tr && tr.plan ? card(titulo('Treinos', tr.juntos ? tr.juntos + ' treinos juntos no mês' : 'Frequência na academia') + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + tr.pessoas.map(function (p) {
+      const cor = p.q === 'Ale' ? '#1f3d30' : '#d9714a', w = Math.max(2, Math.min(100, Math.round(p.feitos / tr.plan * 100)));
+      return '<tr><td style="padding:8px 0;' + F + '"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font-size:14px;font-weight:800;color:' + cor + '">' + p.q + '</td><td align="right" style="font-size:13px;color:#1f3d30;font-weight:700">' + p.feitos + ' de ' + tr.plan + ' · ' + pct(p.feitos / tr.plan) + '</td></tr>' +
+        '<tr><td colspan="2" style="padding-top:5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef0e8;border-radius:6px"><tr><td width="' + w + '%" style="background:' + cor + ';height:8px;border-radius:6px;font-size:0;line-height:0">&nbsp;</td><td style="font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>' +
+        (p.recs.length ? '<tr><td colspan="2" style="padding-top:6px;font-size:12px;color:#5f7057">🏆 ' + p.recs.slice(0, 4).map(function (r) { return esc(trNomeEx(r.id)) + ' ' + String(r.kg).replace('.', ',') + ' kg'; }).join(' · ') + (p.recs.length > 4 ? ' e mais ' + (p.recs.length - 4) : '') + '</td></tr>' : '') +
+        (p.peso ? '<tr><td colspan="2" style="padding-top:4px;font-size:12px;color:#7d8577">Peso: ' + String(p.peso).replace('.', ',') + ' kg' + (p.varPeso ? ' (' + (p.varPeso > 0 ? '+' : '') + String(p.varPeso).replace('.', ',') + ' no mês)' : '') + '</td></tr>' : '') +
+        '</table></td></tr>'; }).join('') + '</table>') : '') +
     // casa
     (consHtml || comprasCasa.length ? card(titulo('Casa', consHtml ? 'Consertos e novidades' : 'Novidades da casa') + (consHtml ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + consHtml + '</table>' : '') + (comprasCasa.length ? (function () { const tot = comprasCasa.reduce(function (x, i) { return x + (i.preco || 0); }, 0), top = comprasCasa.slice().sort(function (a, b) { return (b.preco || 0) - (a.preco || 0); }).slice(0, 5);
       return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f6ee;border-radius:14px;margin-top:' + (consHtml ? '12' : '0') + 'px"><tr><td style="padding:14px 16px;' + F + '"><div style="font-size:12px;color:#6c7a62;font-weight:700">Chegou em casa</div><div style="font-size:22px;font-weight:800;color:#1f3d30">' + comprasCasa.length + ' ' + (comprasCasa.length === 1 ? 'item' : 'itens') + ' · ' + brl(tot) + '</div></td></tr></table>' +

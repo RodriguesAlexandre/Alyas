@@ -37,11 +37,12 @@ function avisosDoDia() {
   if (msgs.length) pushNotificar({ texto: msgs.join(' · '), aba: 'Rituais' });
 }
 
-/** Rode uma vez no editor: liga o aviso diário (8h) e o relatório do dia 1º (8h). */
+/** Rode uma vez no editor: liga o aviso diário (8h), o relatório do dia 1º (8h) e o lembrete de treino (de hora em hora). */
 function ligarRotinas() {
-  ScriptApp.getProjectTriggers().filter(function (t) { return ['avisosDoDia', 'relatorioMensal'].indexOf(t.getHandlerFunction()) >= 0; }).forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.getProjectTriggers().filter(function (t) { return ['avisosDoDia', 'relatorioMensal', 'lembreteTreino'].indexOf(t.getHandlerFunction()) >= 0; }).forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('avisosDoDia').timeBased().everyDays(1).atHour(8).inTimezone('America/Sao_Paulo').create();
   ScriptApp.newTrigger('relatorioMensal').timeBased().onMonthDay(1).atHour(8).inTimezone('America/Sao_Paulo').create();
+  ScriptApp.newTrigger('lembreteTreino').timeBased().everyHours(1).create();
   Logger.log('Rotinas ligadas');
 }
 

@@ -16,7 +16,15 @@ test('dupla progressão sugere subir quando bate as reps',()=>{let t=T();const i
  t=gravarSessao(t,{id:'b',d:'2027-01-14',q:'Ale',f:'A',ex:[{id:'supino-maquina',s:[{kg:42.5,r:10},{kg:42.5,r:9},{kg:42.5,r:8}]}]});
  const s=sugestao(t,'Ale',it,'supino-maquina','2027-01-18',99);assert.equal(s.tipo,'manter');assert.match(s.texto,/42,5 kg/);
  assert.equal(recordes(t,'Ale')[0].rec.kg,42.5);});
-test('volume semanal e exercícios compartilhados',()=>{const t=T();const v=volumeSemanal(t,'Ale');assert.equal(v.Peitoral,10);assert.equal(v.Costas,12);assert.equal(v.Quadríceps,12);
+test('volume semanal e exercícios compartilhados',()=>{const t=T();const v=volumeSemanal(t,'Ale');assert.equal(v.Peitoral,12);assert.equal(v.Costas,12);assert.equal(v.Quadríceps,12);
  const c=compartilhados(t,'B');assert.ok(c.has('leg-press-45')&&c.has('stiff-halteres'));assert.ok(!c.has('elevacao-pelvica'));});
 test('academia sem aparelho troca pela alternativa',()=>{const t={...T(),academia:'New Gym Castelo',semAparelho:{'New Gym Castelo':['leg-press-45']}};assert.deepEqual(exEfetivo(t,'leg-press-45'),{id:'leg-press-horizontal',trocado:'leg-press-45'});});
 test('presença por mês ignora antes do início',()=>{const t=T();const m=mesesDoAno(t,'2026-12-20');assert.equal(m[10].plan,0);assert.equal(m[11].plan,4);});
+test('adaptação por pessoa (Ale 3 séries, Yas 2) e sugestões aplicáveis',async()=>{const {aplicarSugestao,sugestaoAplicada,resumoSessao,faltas,conquistas,cargaSugerida}=await import('../src/treinos-logic.ts');
+ const t=T();assert.equal(fase(t,'2026-12-15','Ale').maxSeries,3);assert.equal(fase(t,'2026-12-15','Yas').maxSeries,2);
+ let n=aplicarSugestao(t,'stiff');assert.ok(sugestaoAplicada(n,'stiff'));assert.equal(n.fichas.Ale.B[1].ex,'stiff-halteres');
+ n=aplicarSugestao(n,'bYas');assert.ok(!n.fichas.Yas.B.some(i=>i.ex==='abdominal'));assert.ok(n.fichas.Yas.A.some(i=>i.ex==='cadeira-abdutora'));
+ let s=gravarSessao(t,{id:'a',d:'2026-12-14',q:'Ale',f:'A',ex:[{id:'supino-maquina',s:[{kg:40,r:12},{kg:40,r:12},{kg:40,r:12}]}]});
+ assert.equal(cargaSugerida(s,'Ale',{ex:'supino-maquina',s:3,r:'12'},'supino-maquina','2027-01-20',99),42.5);
+ const nova={id:'b',d:'2027-01-20',q:'Ale',f:'A',ex:[{id:'supino-maquina',s:[{kg:42.5,r:10}]}]};const r=resumoSessao(s,nova);assert.equal(r.recordes[0].kg,42.5);assert.equal(r.ganho.mais,2.5);
+ assert.deepEqual(faltas(s,'Ale','2026-12-14','2026-12-17'),['2026-12-15']);assert.equal(conquistas(s,'Ale','2026-12-17')[0].ok,true);});

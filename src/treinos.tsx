@@ -1,37 +1,43 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Dumbbell, Flame, Plus, Minus, ArrowUp, ArrowDown, Trash2, Repeat, Timer, X, TrendingUp, Users, PlayCircle, RotateCcw, Info, CalendarDays, ClipboardList, BookOpen } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Dumbbell, Flame, Plus, ArrowUp, ArrowDown, Trash2, TrendingUp, Users, RotateCcw, CalendarDays, ClipboardList, BookOpen, Scale, Camera, X, Sparkles } from 'lucide-react';
 import {
-  PESSOAS, NOME_FICHA, GRUPOS, ACADEMIAS, FICHAS_PADRAO, lerTreinos, todosExercicios, exPorId, fichaDoDia, fase, seriesAlvo, repsAlvo, exEfetivo, ultimo, sugestao, fmtKg,
-  compartilhados, frequencia, juntos, ultimasSemanas, mesesDoAno, volumeSemanal, evolucao, recordes, alternarPresenca, gravarSessao, segunda, somaDias, youtube,
-  type Pessoa, type Ficha, type Treinos, type Grupo, type Serie, type ItemFicha,
+  PESSOAS, NOME_FICHA, GRUPOS, ACADEMIAS, FICHAS_PADRAO, COR_FICHA, COR_PESSOA, SUGESTOES, lerTreinos, todosExercicios, exPorId, fichaDoDia, fase, exEfetivo, fmtKg,
+  frequencia, juntos, ultimasSemanas, mesesDoAno, volumeSemanal, evolucao, recordes, alternarPresenca, segunda, somaDias, faltas, calendarioAno, conquistas,
+  aplicarSugestao, sugestaoAplicada, precisaPesar, type Pessoa, type Ficha, type Treinos, type Grupo, type ItemFicha, type Medida,
 } from './treinos-logic';
 import { iso, deIso } from './rituais-logic';
 import { quem } from './quem';
+import { enviarFoto, carregarFoto, apagarFoto } from './fotos';
+const TreinoSessao = lazy(() => import('./treino-sessao'));
+const COR = COR_PESSOA;
 
 type Props = { data: any; save: (d: any, m?: string) => Promise<any>; busy: boolean; ready: boolean };
 type Vista = 'semana' | 'treinar' | 'evolucao' | 'fichas' | 'plano';
-type Rascunho = { f: Ficha; ex: { id: string; de?: string; s: (Serie & { ok?: boolean })[] }[]; ini?: number; obs?: string };
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const COR: Record<Pessoa, string> = { Ale: '#1f3d30', Yas: '#d9714a' };
 const num = (v: string) => { const n = Number(String(v).replace(',', '.')); return v.trim() === '' || !Number.isFinite(n) ? undefined : n; };
 const pct = (x: number | null) => x == null ? '—' : Math.round(x * 100) + '%';
-const chaveRasc = (d: string, q: Pessoa) => `aleyas-treino:${d}:${q}`;
-const lerRasc = (d: string, q: Pessoa): Rascunho | null => { try { return JSON.parse(localStorage.getItem(chaveRasc(d, q)) || 'null'); } catch { return null; } };
-const gravarRasc = (d: string, q: Pessoa, r: Rascunho | null) => { try { if (r) localStorage.setItem(chaveRasc(d, q), JSON.stringify(r)); else localStorage.removeItem(chaveRasc(d, q)); } catch { /* sem armazenamento */ } };
+const dm = (d: string) => deIso(d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' });
+const lerLS = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const gravarLS = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
 
 export default function Treinos({ data, save, busy, ready }: Props) {
   const [hoje, setHoje] = useState(iso(new Date()));
   useEffect(() => { const i = setInterval(() => setHoje(iso(new Date())), 60000); return () => clearInterval(i); }, []);
   const t = useMemo(() => lerTreinos(data.treinos, hoje), [data.treinos, hoje]);
-  const [vista, setVista] = useState<Vista>('semana');
   const eu = (quem() as Pessoa | null) || 'Ale';
+  const fHoje = fichaDoDia(t, hoje);
+  // Abre direto no treino em dia de treino (enquanto ninguém concluiu); senão, na semana.
+  const [vista, setVista] = useState<Vista>(() => fHoje && !t.sessoes.some(s => s.d === hoje && s.ex.length) ? 'treinar' : 'semana');
   const [pessoa, setPessoa] = useState<Pessoa>(eu);
   const [dia, setDia] = useState(hoje);
   const [aviso, setAviso] = useState('');
   const gravar = (n: Treinos, msg: string) => save({ ...data, treinos: n }, msg);
   const fz = fase(t, hoje);
-  const fHoje = fichaDoDia(t, hoje);
+  // Aviso quando muda a fase do plano
+  const [faseVista, setFaseVista] = useState(() => lerLS('aleyas-treino-fase') || '');
+  const chaveFase = t.inicio + ':' + fz.nome;
+  const novaFase = fz.sem >= 3 && faseVista !== chaveFase;
 
   const presenca = async (q: Pessoa, d: string) => {
     const r = alternarPresenca(t, q, d);
@@ -45,53 +51,61 @@ export default function Treinos({ data, save, busy, ready }: Props) {
     <section className="card tr-topo">
       <div className="section-title"><div>
         <span className="eyebrow">TREINOS · {fz.sem >= 1 ? `SEMANA ${fz.sem} · ${fz.nome.toUpperCase()}` : fz.nome.toUpperCase()}</span>
-        <h2>{fHoje ? `Hoje: treino ${fHoje} · ${NOME_FICHA[fHoje]}` : 'Hoje é descanso'}</h2>
+        <h2>{fHoje ? <>Hoje: <span className="tr-ficha-tag" style={{ background: COR_FICHA[fHoje] }}>{fHoje}</span> {NOME_FICHA[fHoje]}</> : 'Hoje é folga'}</h2>
       </div>
-        <button className="primary" disabled={!ready} onClick={() => abrirTreino(pessoa, hoje)}><Dumbbell size={18} /> {fHoje ? 'Começar treino' : 'Treino extra'}</button></div>
+        {vista !== 'treinar' && <button className="primary" disabled={!ready} onClick={() => abrirTreino(pessoa, hoje)}><Dumbbell size={18} /> {fHoje ? 'Começar treino' : 'Treino extra'}</button>}</div>
+      {novaFase && <div className="tr-nova-fase"><Sparkles size={18} /><div><b>Nova fase: {fz.nome}</b><p>{fz.texto}</p></div><button className="secondary" onClick={() => { gravarLS('aleyas-treino-fase', chaveFase); setFaseVista(chaveFase); }}>Entendi</button></div>}
       {aviso && <p className="tr-aviso" role="status">{aviso}</p>}
     </section>
     <nav className="tr-nav" role="tablist" aria-label="Seções de treino">
       {([['semana', 'Semana', CalendarDays], ['treinar', 'Treinar', Dumbbell], ['evolucao', 'Evolução', TrendingUp], ['fichas', 'Fichas', ClipboardList], ['plano', 'Plano', BookOpen]] as [Vista, string, typeof Dumbbell][]).map(([k, n, Ic]) =>
-        <button key={k} role="tab" aria-selected={vista === k} className={vista === k ? 'ativo' : ''} onClick={() => { setVista(k); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Ic size={18} /><span>{n}</span></button>)}
+        <button key={k} role="tab" aria-selected={vista === k} className={vista === k ? 'ativo' : ''} onClick={() => { setVista(k); if (k === 'treinar') setDia(hoje); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Ic size={18} /><span>{n}</span></button>)}
     </nav>
-    {vista === 'semana' && <Semana t={t} hoje={hoje} busy={busy || !ready} onPresenca={presenca} onAbrir={abrirTreino} />}
-    {vista === 'treinar' && <Treinar key={dia + pessoa} t={t} hoje={hoje} dia={dia} setDia={setDia} pessoa={pessoa} setPessoa={setPessoa} busy={busy || !ready} gravar={gravar} />}
+    {vista === 'semana' && <Semana t={t} hoje={hoje} eu={eu} busy={busy || !ready} onPresenca={presenca} onAbrir={abrirTreino} onPesar={() => { setPessoa(eu); setVista('evolucao'); }} />}
+    {vista === 'treinar' && <Suspense fallback={<div className="card"><span className="spin-dot" /> Carregando…</div>}><TreinoSessao key={dia} t={t} hoje={hoje} dia={dia} setDia={setDia} pessoa={pessoa} busy={busy || !ready} gravar={gravar} /></Suspense>}
     {vista === 'evolucao' && <Evolucao t={t} hoje={hoje} pessoa={pessoa} setPessoa={setPessoa} busy={busy || !ready} gravar={gravar} />}
     {vista === 'fichas' && <Fichas t={t} pessoa={pessoa} setPessoa={setPessoa} busy={busy || !ready} gravar={gravar} />}
-    {vista === 'plano' && <Plano t={t} hoje={hoje} />}
+    {vista === 'plano' && <Plano t={t} hoje={hoje} busy={busy || !ready} gravar={gravar} />}
   </>;
 }
 
 function QuemToggle({ pessoa, setPessoa }: { pessoa: Pessoa; setPessoa: (p: Pessoa) => void }) {
-  return <div className="chips tr-quem" role="group" aria-label="De quem">{PESSOAS.map(p => <button key={p} className={pessoa === p ? 'selected' : ''} aria-pressed={pessoa === p} onClick={() => setPessoa(p)}>{p}</button>)}</div>;
+  return <div className="chips tr-quem" role="group" aria-label="De quem">{PESSOAS.map(p => <button key={p} className={pessoa === p ? 'selected' : ''} style={pessoa === p ? { background: COR[p], borderColor: COR[p] } : undefined} aria-pressed={pessoa === p} onClick={() => setPessoa(p)}>{p}</button>)}</div>;
 }
 
 /* ---------------- Semana e frequência ---------------- */
-function Semana({ t, hoje, busy, onPresenca, onAbrir }: { t: Treinos; hoje: string; busy: boolean; onPresenca: (q: Pessoa, d: string) => void; onAbrir: (q: Pessoa, d: string) => void }) {
+function Semana({ t, hoje, eu, busy, onPresenca, onAbrir, onPesar }: { t: Treinos; hoje: string; eu: Pessoa; busy: boolean; onPresenca: (q: Pessoa, d: string) => void; onAbrir: (q: Pessoa, d: string) => void; onPesar: () => void }) {
   const [seg, setSeg] = useState(segunda(hoje));
   const dias = Array.from({ length: 7 }, (_, k) => somaDias(seg, k));
   const fr = { Ale: frequencia(t, 'Ale', hoje), Yas: frequencia(t, 'Yas', hoje) };
-  const sem = ultimasSemanas(t, hoje, 12).filter(s => s.s >= segunda(t.inicio)), anoM = mesesDoAno(t, hoje).filter(m => m.m >= (hoje.slice(0, 4) > t.inicio.slice(0, 4) ? 0 : Number(t.inicio.slice(5, 7)) - 1));
+  const sem = ultimasSemanas(t, hoje, 12).filter(s => s.s >= segunda(t.inicio));
+  const anoM = mesesDoAno(t, hoje).filter(m => m.m >= (hoje.slice(0, 4) > t.inicio.slice(0, 4) ? 0 : Number(t.inicio.slice(5, 7)) - 1));
   const juntosMes = juntos(t, hoje.slice(0, 7) + '-01', hoje);
   const fimSeg = somaDias(seg, 6);
+  const faltasSemana = PESSOAS.map(q => ({ q, l: faltas(t, q, segunda(hoje), hoje) })).filter(x => x.l.length);
+  const fHoje = fichaDoDia(t, hoje), podeRepor = !fHoje && faltasSemana.length > 0 && hoje <= somaDias(segunda(hoje), 6);
+  const fRepor = faltasSemana[0] ? (fichaDoDia(t, faltasSemana[0].l[faltasSemana[0].l.length - 1]) || 'A') : 'A';
   return <>
+    {precisaPesar(t, eu, hoje) && t.sessoes.some(s => s.q === eu) && <div className="tr-lembrete"><Scale size={18} /><span><b>Hora de se pesar.</b> {t.medidas.some(m => m.q === eu && m.kg != null) ? 'A última pesagem foi há mais de 2 semanas.' : 'Registre o peso para acompanhar a evolução.'}</span><button className="secondary" onClick={onPesar}>Registrar</button></div>}
     <section className="card">
       <div className="tr-semana-nav">
         <button className="icon-btn" aria-label="Semana anterior" onClick={() => setSeg(somaDias(seg, -7))}>‹</button>
-        <b>{seg === segunda(hoje) ? 'Esta semana' : `${deIso(seg).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })} – ${deIso(fimSeg).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}`}</b>
+        <b>{seg === segunda(hoje) ? 'Esta semana' : `${dm(seg)} – ${dm(fimSeg)}`}</b>
         <button className="icon-btn" aria-label="Próxima semana" disabled={seg >= segunda(hoje)} onClick={() => setSeg(somaDias(seg, 7))}>›</button>
       </div>
       <div className="tr-semana">
         {dias.map(d => { const fi = fichaDoDia(t, d), futuro = d > hoje; return <div key={d} className={'tr-dia' + (d === hoje ? ' hoje' : '') + (fi ? '' : ' folga')}>
           <small>{DIAS[deIso(d).getDay()]}</small><b>{deIso(d).getDate()}</b>
-          <span className="tr-ficha">{fi ? fi + ' · ' + (fi === 'A' ? 'Sup' : 'Inf') : 'folga'}</span>
-          {PESSOAS.map(q => { const s = t.sessoes.find(x => x.q === q && x.d === d), feito = !!s, comCarga = !!s?.ex.length;
-            return <button key={q} className={'tr-check' + (feito ? ' feito' : '')} style={feito ? { background: COR[q], borderColor: COR[q] } : undefined} disabled={busy || futuro || d < t.inicio}
-              aria-pressed={feito} aria-label={`${q} ${feito ? 'treinou' : 'não marcou'} em ${deIso(d).toLocaleDateString('pt-BR')}`} title={comCarga ? 'Com cargas registradas: toque para ver' : ''}
+          <span className="tr-ficha" style={fi ? { background: COR_FICHA[fi] + '22', color: COR_FICHA[fi] } : undefined}>{fi ? fi + ' · ' + (fi === 'A' ? 'Sup' : 'Inf') : 'folga'}</span>
+          {PESSOAS.map(q => { const s = t.sessoes.find(x => x.q === q && x.d === d), feito = !!s, comCarga = !!s?.ex.length, falta = !feito && !!fi && d < hoje && d >= t.inicio;
+            return <button key={q} className={'tr-check' + (feito ? ' feito' : '') + (falta ? ' falta' : '')} style={feito ? { background: COR[q], borderColor: COR[q] } : undefined} disabled={busy || futuro || d < t.inicio}
+              aria-pressed={feito} aria-label={`${q} ${feito ? 'treinou' : falta ? 'faltou' : 'não marcou'} em ${deIso(d).toLocaleDateString('pt-BR')}`} title={comCarga ? 'Com cargas registradas: toque para ver' : falta ? 'Faltou: toque se foi' : ''}
               onClick={() => comCarga ? onAbrir(q, d) : onPresenca(q, d)}>{feito ? <Check size={13} /> : q[0]}</button>; })}
         </div>; })}
       </div>
-      <p className="muted tr-legenda">Toque no <b>A</b> ou no <b>Y</b> do dia para marcar que foi. Dá para marcar treino em dia de descanso também.</p>
+      {faltasSemana.length > 0 && <p className="tr-faltas">{faltasSemana.map(x => `${x.q} faltou ${x.l.map(d => DIAS[deIso(d).getDay()].toLowerCase()).join(' e ')}`).join(' · ')}.{podeRepor ? '' : ' Dá para repor no sábado.'}</p>}
+      {podeRepor && <button className="secondary tr-repor" disabled={busy} onClick={() => onAbrir(faltasSemana[0].q, hoje)}><RotateCcw size={15} /> Repor hoje o treino {fRepor}</button>}
+      <p className="muted tr-legenda">Toque no <b>A</b> ou no <b>Y</b> para marcar que foi. Bolinha tracejada = faltou.</p>
     </section>
     <section className="card">
       <span className="eyebrow">FREQUÊNCIA</span>
@@ -106,7 +120,7 @@ function Semana({ t, hoje, busy, onPresenca, onAbrir }: { t: Treinos; hoje: stri
       <h3 className="rit-h3">Por semana</h3>
       {!sem.length ? <p className="muted">O gráfico começa na semana de {deIso(t.inicio).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}, início do plano.</p> : <><div className="tr-grafico" role="img" aria-label="Treinos por semana">
         {sem.map(s => <div key={s.s} className="tr-col" title={`Semana de ${deIso(s.s).toLocaleDateString('pt-BR')}: Ale ${s.Ale}, Yas ${s.Yas}`}>
-          <div className="tr-barras">{PESSOAS.map(q => <i key={q} style={{ height: Math.max(2, s[q] / Math.max(t.meta, 1) * 100) + '%', background: COR[q] }} />)}</div>
+          <div className="tr-barras">{PESSOAS.map(q => <i key={q} style={{ height: Math.max(2, Math.min(100, s[q] / Math.max(t.meta, 1) * 100)) + '%', background: COR[q] }} />)}</div>
           <small>{deIso(s.s).getDate()}/{deIso(s.s).getMonth() + 1}</small></div>)}
       </div>
       <div className="tr-leg">{PESSOAS.map(q => <span key={q}><i style={{ background: COR[q] }} />{q}</span>)}<span className="muted">altura cheia = meta de {t.meta} treinos</span></div></>}
@@ -115,143 +129,59 @@ function Semana({ t, hoje, busy, onPresenca, onAbrir }: { t: Treinos; hoje: stri
         {PESSOAS.map(q => <span key={q} className="tr-mes-bar"><i style={{ width: (m[q] || 0) * 100 + '%', background: COR[q] }} /></span>)}
         <b>{m.plan ? PESSOAS.map(q => pct(m[q])).join(' · ') : ''}</b></div>)}</div>
     </section>
+    <CalendarioAno t={t} hoje={hoje} />
+    <Conquistas t={t} hoje={hoje} />
   </>;
 }
 
-/* ---------------- Treinar (registro de cargas) ---------------- */
-function rascunhoInicial(t: Treinos, q: Pessoa, d: string, f: Ficha, maxSeries: number): Rascunho {
-  const salvo = lerRasc(d, q);
-  if (salvo && salvo.f === f) return salvo;
-  const sessao = t.sessoes.find(s => s.q === q && s.d === d);
-  const itens = t.fichas[q][f];
-  const ex = itens.map(it => { const ef = exEfetivo(t, it.ex); const reg = sessao?.ex.find(e => e.id === ef.id || e.de === it.ex);
-    const n = Math.max(seriesAlvo(it, maxSeries), reg?.s.length || 0);
-    return { id: reg?.id || ef.id, ...(reg?.de || ef.trocado ? { de: reg?.de || ef.trocado } : {}), s: Array.from({ length: n }, (_, k) => ({ ...(reg?.s[k] || {}), ok: !!reg?.s[k] })) }; });
-  (sessao?.ex || []).filter(e => !ex.some(x => x.id === e.id)).forEach(e => ex.push({ id: e.id, s: e.s.map(s => ({ ...s, ok: true })) }));
-  return { f, ex, obs: sessao?.obs };
+function CalendarioAno({ t, hoje }: { t: Treinos; hoje: string }) {
+  const [ano, setAno] = useState(Number(hoje.slice(0, 4)));
+  const dias = useMemo(() => calendarioAno(t, ano, hoje), [t, ano, hoje]);
+  const semanas: typeof dias[] = []; for (let k = 0; k < dias.length; k += 7) semanas.push(dias.slice(k, k + 7));
+  const cor = (x: typeof dias[number]) => x.fora ? 'transparent' : x.Ale && x.Yas ? `linear-gradient(135deg, ${COR.Ale} 50%, ${COR.Yas} 50%)` : x.Ale ? COR.Ale : x.Yas ? COR.Yas : x.plan ? '#f4d9cc' : '#eef0e8';
+  const total = new Set(t.sessoes.filter(s => s.d.startsWith(String(ano))).map(s => s.d)).size;
+  const rolo = useRef<HTMLDivElement>(null);
+  useEffect(() => { const el = rolo.current; if (el) el.scrollLeft = el.scrollWidth; }, [ano]);
+  return <section className="card">
+    <div className="tr-semana-nav"><button className="icon-btn" aria-label="Ano anterior" onClick={() => setAno(ano - 1)}>‹</button><b>{ano} · {total} dia{total === 1 ? '' : 's'} de treino</b><button className="icon-btn" aria-label="Próximo ano" disabled={ano >= Number(hoje.slice(0, 4))} onClick={() => setAno(ano + 1)}>›</button></div>
+    <div ref={rolo} className="tr-heat" role="img" aria-label={`Calendário de treinos de ${ano}`}>{semanas.map((s, k) => <div key={k}>{s.map(x => <i key={x.d} title={`${deIso(x.d).toLocaleDateString('pt-BR')}${x.Ale ? ' · Ale' : ''}${x.Yas ? ' · Yas' : ''}${!x.Ale && !x.Yas && x.plan ? ' · faltou' : ''}`} style={{ background: cor(x) }} />)}</div>)}</div>
+    <div className="tr-leg"><span><i style={{ background: COR.Ale }} />Ale</span><span><i style={{ background: COR.Yas }} />Yas</span><span><i style={{ background: `linear-gradient(135deg, ${COR.Ale} 50%, ${COR.Yas} 50%)` }} />os dois</span><span><i style={{ background: '#f4d9cc' }} />faltou</span></div>
+  </section>;
 }
 
-function Treinar({ t, hoje, dia, setDia, pessoa, setPessoa, busy, gravar }: { t: Treinos; hoje: string; dia: string; setDia: (d: string) => void; pessoa: Pessoa; setPessoa: (p: Pessoa) => void; busy: boolean; gravar: (t: Treinos, m: string) => Promise<any> }) {
-  const fz = fase(t, dia);
-  const existente = t.sessoes.find(s => s.q === pessoa && s.d === dia);
-  const [f, setF] = useState<Ficha>((existente?.f !== 'L' && existente?.f) || fichaDoDia(t, dia) || 'A');
-  const [r, setR] = useState<Rascunho>(() => rascunhoInicial(t, pessoa, dia, f, fz.maxSeries));
-  useEffect(() => { setR(rascunhoInicial(t, pessoa, dia, f, fz.maxSeries)); }, [f]); // eslint-disable-line
-  const mudar = (n: Rascunho) => { setR(n); gravarRasc(dia, pessoa, n); };
-  const [descanso, setDescanso] = useState<{ fim: number; total: number } | null>(null);
-  const [trocando, setTrocando] = useState<number | null>(null), [dica, setDica] = useState<number | null>(null);
-  const shared = compartilhados(t, f);
-  const outro: Pessoa = pessoa === 'Ale' ? 'Yas' : 'Ale';
-  const itens = t.fichas[pessoa][f];
-  const feitos = r.ex.reduce((a, e) => a + e.s.filter(s => s.ok).length, 0), total = r.ex.reduce((a, e) => a + e.s.length, 0);
-
-  const setSerie = (i: number, k: number, campo: 'kg' | 'r', v: string) => mudar({ ...r, ex: r.ex.map((e, j) => j !== i ? e : { ...e, s: e.s.map((s, m) => m !== k ? s : { ...s, [campo]: campo === 'r' ? (num(v) != null ? Math.round(num(v)!) : undefined) : num(v) }) }) });
-  const ok = (i: number, k: number) => {
-    const e = r.ex[i], s = e.s[k], u = ultimo(t, pessoa, e.id, dia);
-    const marca = !s.ok;
-    const preenchida = marca ? { kg: s.kg ?? [...e.s.slice(0, k)].reverse().find(x => x.kg != null)?.kg ?? u?.s[k]?.kg ?? u?.s[u.s.length - 1]?.kg, r: s.r ?? repsAlvo(itens.find(it => it.ex === (e.de || e.id))?.r || '12') } : {};
-    mudar({ ...r, ini: r.ini || Date.now(), ex: r.ex.map((x, j) => j !== i ? x : { ...x, s: x.s.map((y, m) => m !== k ? y : { ...y, ...preenchida, ok: marca }) }) });
-    if (marca) { const seg = exPorId(t, e.id).exigente ? 120 : 90; setDescanso({ fim: Date.now() + seg * 1000, total: seg }); }
-  };
-  const trocar = (i: number, novo: string, naFicha: boolean) => {
-    const e = r.ex[i], orig = e.de || e.id;
-    mudar({ ...r, ex: r.ex.map((x, j) => j !== i ? x : { id: novo, ...(novo !== orig ? { de: orig } : {}), s: x.s.map(() => ({})) }) });
-    setTrocando(null);
-    if (naFicha) gravar({ ...t, fichas: { ...t.fichas, [pessoa]: { ...t.fichas[pessoa], [f]: t.fichas[pessoa][f].map(it => it.ex === orig ? { ...it, ex: novo } : it) } } }, `Ficha ${f} de ${pessoa}: ${exPorId(t, novo).nome}`);
-  };
-  const concluir = async () => {
-    const dur = r.ini ? Math.min(600, Math.round((Date.now() - r.ini) / 60000)) : existente?.dur;
-    const sessao = { id: `${pessoa}-${dia}`, d: dia, q: pessoa, f, ac: t.academia, ...(r.obs ? { obs: r.obs.slice(0, 300) } : {}), ...(dur ? { dur } : {}),
-      ex: r.ex.map(e => ({ id: e.id, ...(e.de ? { de: e.de } : {}), s: e.s.filter(s => s.ok || s.kg != null || s.r != null).map(s => ({ ...(s.kg != null ? { kg: s.kg } : {}), ...(s.r != null ? { r: s.r } : {}) })) })) };
-    const okSave = await gravar(gravarSessao(t, sessao), `${pessoa} concluiu o treino ${f} (${NOME_FICHA[f]}) 💪`);
-    if (okSave !== false) { gravarRasc(dia, pessoa, null); }
-  };
-
-  return <>
-    <section className="card tr-treino">
-      <div className="tr-treino-topo">
-        <QuemToggle pessoa={pessoa} setPessoa={setPessoa} />
-        <div className="chips" role="group" aria-label="Ficha">{(['A', 'B'] as Ficha[]).map(x => <button key={x} className={f === x ? 'selected' : ''} aria-pressed={f === x} onClick={() => setF(x)}>{x} · {NOME_FICHA[x]}</button>)}</div>
-        <label className="tr-data">Dia <input type="date" value={dia} max={hoje} onChange={e => e.target.value && setDia(e.target.value)} /></label>
-      </div>
-      <p className={'tr-fase f' + Math.min(4, Math.max(1, Math.ceil(fz.sem / 2)))}><Info size={15} /> <span><b>{fz.sem >= 1 ? `Semana ${fz.sem} · ${fz.nome}` : fz.nome}.</b> {fz.texto} <em>Reps sobrando: {fz.rir}.</em></span></p>
-      {existente && <p className="muted">Treino já registrado neste dia. Ajuste o que quiser e toque em salvar de novo.</p>}
-      <div className="tr-progresso" aria-label={`${feitos} de ${total} séries feitas`}><i style={{ width: (total ? feitos / total * 100 : 0) + '%' }} /><span>{feitos}/{total} séries</span></div>
-      <ol className="tr-exs">{r.ex.map((e, i) => {
-        const ex = exPorId(t, e.id), item: ItemFicha = itens.find(it => it.ex === (e.de || e.id)) || { ex: e.id, s: e.s.length, r: '12' };
-        const u = ultimo(t, pessoa, e.id, dia), sug = sugestao(t, pessoa, item, e.id, dia, fz.maxSeries);
-        const alts = [...new Set([...(exPorId(t, e.de || e.id).alt || []), e.de || e.id, ...(ex.alt || [])])].filter(a => a !== e.id);
-        return <li key={i} className={'tr-ex' + (e.s.every(s => s.ok) ? ' feito' : '')}>
-          <div className="tr-ex-cab">
-            <span className="tr-num">{i + 1}</span>
-            <div><h3>{ex.nome}</h3><small>{ex.grupo}{ex.sec?.length ? ' · ' + ex.sec.join(', ') : ''} · <b>{seriesAlvo(item, fz.maxSeries)}×{item.r}</b>{fz.maxSeries < item.s ? ` (ficha: ${item.s})` : ''}</small>
-              <div className="tr-tags">{shared.has(e.id) && <span className="tr-tag junto"><Users size={12} /> revezar com {outro}</span>}{e.de && <span className="tr-tag troca">no lugar de {exPorId(t, e.de).nome}</span>}</div></div>
-          </div>
-          <p className={'tr-sug ' + sug.tipo}>{sug.tipo === 'subir' ? <TrendingUp size={14} /> : null}{u ? <>Última ({deIso(u.d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'numeric' })}): {u.s.map(s => (s.kg != null ? fmtKg(s.kg).replace(' kg', '') + '×' : '') + (s.r ?? '?')).join('  ')}{ex.peso !== 'corpo' && ex.peso !== 'tempo' ? ' (kg×reps)' : ''}. </> : null}{sug.texto}</p>
-          <div className="tr-series">{e.s.map((s, k) => <div key={k} className={'tr-serie' + (s.ok ? ' ok' : '')}>
-            <span>{k + 1}ª</span>
-            {ex.peso !== 'corpo' && ex.peso !== 'tempo' && <label><input inputMode="decimal" aria-label={`Carga da série ${k + 1}`} placeholder={u?.s[k]?.kg != null ? String(u.s[k].kg).replace('.', ',') : 'kg'} value={s.kg != null ? String(s.kg).replace('.', ',') : ''} onChange={ev => setSerie(i, k, 'kg', ev.target.value)} /><em>kg</em></label>}
-            <label><input inputMode="numeric" aria-label={`Repetições da série ${k + 1}`} placeholder={String(u?.s[k]?.r ?? repsAlvo(item.r))} value={s.r ?? ''} onChange={ev => setSerie(i, k, 'r', ev.target.value)} /><em>{ex.peso === 'tempo' ? 's' : 'reps'}</em></label>
-            <button className="tr-ok" aria-pressed={!!s.ok} aria-label={`${s.ok ? 'Desmarcar' : 'Concluir'} série ${k + 1}`} onClick={() => ok(i, k)}><Check size={16} /></button>
-          </div>)}</div>
-          <div className="tr-ex-acoes">
-            <button className="text-btn" onClick={() => mudar({ ...r, ex: r.ex.map((x, j) => j !== i ? x : { ...x, s: [...x.s, {}] }) })}><Plus size={14} /> série</button>
-            {e.s.length > 1 && <button className="text-btn" onClick={() => mudar({ ...r, ex: r.ex.map((x, j) => j !== i ? x : { ...x, s: x.s.slice(0, -1) }) })}><Minus size={14} /> série</button>}
-            <button className="text-btn" aria-expanded={trocando === i} onClick={() => setTrocando(trocando === i ? null : i)}><Repeat size={14} /> Trocar</button>
-            <button className="text-btn" aria-expanded={dica === i} onClick={() => setDica(dica === i ? null : i)}><PlayCircle size={14} /> Como fazer</button>
-          </div>
-          {trocando === i && <div className="tr-trocar"><small>Aparelho ocupado ou sem ele aqui? Troque por:</small>
-            <div className="chips">{alts.map(a => <button key={a} onClick={() => trocar(i, a, false)}>{exPorId(t, a).nome}</button>)}
-              <select aria-label="Outro exercício do mesmo grupo" value="" onChange={ev => ev.target.value && trocar(i, ev.target.value, false)}><option value="">Outro de {ex.grupo}…</option>{todosExercicios(t).filter(x => x.grupo === ex.grupo && x.id !== e.id).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></div>
-            {e.de && <button className="text-btn" onClick={() => trocar(i, e.id, true)}>Usar {ex.nome} sempre na ficha {f}</button>}</div>}
-          {dica === i && <div className="tr-dica"><p>{ex.dica || 'Movimento controlado, amplitude completa e sem dor nas articulações.'}</p><p className="muted">Aparelho: {ex.equip || '—'}</p><a href={youtube(ex.nome)} target="_blank" rel="noopener noreferrer">Ver vídeos de execução ↗</a></div>}
-        </li>; })}</ol>
-      <label className="tr-obs">Observações <textarea rows={2} maxLength={300} placeholder="Como foi? Dor, aparelho ocupado, energia…" value={r.obs || ''} onChange={e => mudar({ ...r, obs: e.target.value })} /></label>
-      <div className="tr-fim">
-        <button className="primary full" disabled={busy} onClick={concluir}><Check size={18} /> {existente ? 'Salvar alterações' : `Concluir treino de ${pessoa}`}</button>
-        <button className="text-btn" onClick={() => { gravarRasc(dia, pessoa, null); setR(rascunhoInicial({ ...t, sessoes: t.sessoes }, pessoa, dia, f, fz.maxSeries)); }}><RotateCcw size={14} /> Recomeçar</button>
-      </div>
-      <p className="muted tr-dica-rev">Treinando juntos? Façam a série de um enquanto o outro descansa e troquem a carga no aparelho. Depois toquem em {outro} lá em cima para registrar o treino dele{outro === 'Yas' ? 'a' : ''}.</p>
-    </section>
-    {descanso && <Descanso fim={descanso.fim} total={descanso.total} onAjustar={s => setDescanso({ fim: Date.now() + s * 1000, total: s })} onFechar={() => setDescanso(null)} />}
-  </>;
-}
-
-function bip() { try { const C = (window as any).AudioContext || (window as any).webkitAudioContext; const c = new C(); const o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = .15; o.start(); setTimeout(() => { o.stop(); c.close(); }, 350); } catch { /* sem áudio */ } }
-function Descanso({ fim, total, onAjustar, onFechar }: { fim: number; total: number; onAjustar: (s: number) => void; onFechar: () => void }) {
-  const [agora, setAgora] = useState(Date.now()); const avisou = useRef(false);
-  useEffect(() => { avisou.current = false; const i = setInterval(() => setAgora(Date.now()), 250); return () => clearInterval(i); }, [fim]);
-  const resta = Math.max(0, Math.ceil((fim - agora) / 1000));
-  useEffect(() => { if (resta === 0 && !avisou.current) { avisou.current = true; bip(); try { navigator.vibrate?.([200, 100, 200]); } catch { /* */ } } }, [resta]);
-  return <div className={'tr-descanso' + (resta === 0 ? ' pronto' : '')} role="timer" aria-live="polite">
-    <Timer size={18} /><b>{resta === 0 ? 'Bora, próxima série!' : `${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, '0')}`}</b>
-    <span className="tr-descanso-barra"><i style={{ width: (1 - resta / total) * 100 + '%' }} /></span>
-    {[60, 90, 120, 180].map(s => <button key={s} onClick={() => onAjustar(s)} aria-label={`Descanso de ${s} segundos`}>{s}s</button>)}
-    <button aria-label="Fechar cronômetro" onClick={onFechar}><X size={16} /></button>
-  </div>;
+function Conquistas({ t, hoje }: { t: Treinos; hoje: string }) {
+  const c = { Ale: conquistas(t, 'Ale', hoje), Yas: conquistas(t, 'Yas', hoje) };
+  return <section className="card"><span className="eyebrow">CONQUISTAS</span>
+    {PESSOAS.map(q => <div key={q} className="tr-conq"><b style={{ color: COR[q] }}>{q}</b><div>{c[q].map(x => <span key={x.id} className={x.ok ? 'ok' : ''} title={x.nome + (x.ok ? ' ✓' : ' (ainda não)')}><em aria-hidden>{x.emoji}</em>{x.nome}</span>)}</div></div>)}
+  </section>;
 }
 
 /* ---------------- Evolução ---------------- */
-function Linha({ pts, cor, unidade = 'kg' }: { pts: { d: string; v: number }[]; cor: string; unidade?: string }) {
-  if (pts.length < 2) return <p className="muted">{pts.length ? `Um registro: ${String(pts[0].v).replace('.', ',')} ${unidade}. Com mais treinos aparece o gráfico.` : 'Sem registros ainda.'}</p>;
-  const W = 320, H = 120, min = Math.min(...pts.map(p => p.v)), max = Math.max(...pts.map(p => p.v)), rg = max - min || 1;
-  const xy = pts.map((p, k) => [10 + k * (W - 20) / (pts.length - 1), H - 16 - (p.v - min) / rg * (H - 36)]);
-  return <svg className="tr-linha" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`De ${String(pts[0].v).replace('.', ',')} para ${String(pts[pts.length - 1].v).replace('.', ',')} ${unidade}`}>
-    <polyline fill="none" stroke={cor} strokeWidth="2.5" strokeLinejoin="round" points={xy.map(p => p.join(',')).join(' ')} />
+function Linha({ pts, cor, unidade = 'kg', meta }: { pts: { d: string; v: number }[]; cor: string; unidade?: string; meta?: number }) {
+  if (pts.length < 2 && meta == null) return <p className="muted">{pts.length ? `Um registro: ${String(pts[0].v).replace('.', ',')} ${unidade}. Com mais registros aparece o gráfico.` : 'Sem registros ainda.'}</p>;
+  if (!pts.length) return null;
+  const W = 320, H = 130, vals = pts.map(p => p.v).concat(meta != null ? [meta] : []), min = Math.min(...vals), max = Math.max(...vals), rg = max - min || 1;
+  const y = (v: number) => H - 18 - (v - min) / rg * (H - 40);
+  const xy = pts.map((p, k) => [10 + (pts.length > 1 ? k * (W - 20) / (pts.length - 1) : (W - 20) / 2), y(p.v)]);
+  return <svg className="tr-linha" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`De ${String(pts[0].v).replace('.', ',')} para ${String(pts[pts.length - 1].v).replace('.', ',')} ${unidade}${meta != null ? `, meta ${String(meta).replace('.', ',')}` : ''}`}>
+    {meta != null && <><line x1="10" x2={W - 10} y1={y(meta)} y2={y(meta)} stroke="#d9714a" strokeDasharray="5 4" strokeWidth="1.5" /><text x={W - 10} y={y(meta) - 5} fontSize="10" textAnchor="end" fill="#d9714a">meta {String(meta).replace('.', ',')}</text></>}
+    {pts.length > 1 && <polyline fill="none" stroke={cor} strokeWidth="2.5" strokeLinejoin="round" points={xy.map(p => p.join(',')).join(' ')} />}
     {xy.map((p, k) => <circle key={k} cx={p[0]} cy={p[1]} r="3.5" fill={cor}><title>{deIso(pts[k].d).toLocaleDateString('pt-BR')}: {String(pts[k].v).replace('.', ',')} {unidade}</title></circle>)}
-    <text x="10" y={H - 2} fontSize="10" fill="currentColor" opacity=".6">{deIso(pts[0].d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</text>
-    <text x={W - 10} y={H - 2} fontSize="10" textAnchor="end" fill="currentColor" opacity=".6">{deIso(pts[pts.length - 1].d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</text>
+    <text x="10" y={H - 2} fontSize="10" fill="currentColor" opacity=".6">{dm(pts[0].d)}</text>
+    {pts.length > 1 && <text x={W - 10} y={H - 2} fontSize="10" textAnchor="end" fill="currentColor" opacity=".6">{dm(pts[pts.length - 1].d)}</text>}
     <text x={xy[xy.length - 1][0]} y={xy[xy.length - 1][1] - 8} fontSize="11" fontWeight="700" textAnchor="end" fill={cor}>{String(pts[pts.length - 1].v).replace('.', ',')}</text>
   </svg>;
 }
-const CAMPOS_MED: [keyof import('./treinos-logic').Medida, string, string][] = [['kg', 'Peso', 'kg'], ['cintura', 'Cintura', 'cm'], ['quadril', 'Quadril', 'cm'], ['braco', 'Braço', 'cm'], ['coxa', 'Coxa', 'cm']];
+const CAMPOS_MED: [keyof Medida, string, string][] = [['kg', 'Peso', 'kg'], ['cintura', 'Cintura', 'cm'], ['quadril', 'Quadril', 'cm'], ['braco', 'Braço', 'cm'], ['coxa', 'Coxa', 'cm']];
 function Evolucao({ t, hoje, pessoa, setPessoa, busy, gravar }: { t: Treinos; hoje: string; pessoa: Pessoa; setPessoa: (p: Pessoa) => void; busy: boolean; gravar: (t: Treinos, m: string) => Promise<any> }) {
   const recs = recordes(t, pessoa);
   const usados = [...new Set(t.sessoes.filter(s => s.q === pessoa).flatMap(s => s.ex.map(e => e.id)))];
-  const [exSel, setExSel] = useState(usados[0] || '');
+  const [exSel, setExSel] = useState('');
+  const sel = usados.includes(exSel) ? exSel : usados[0];
   const meds = t.medidas.filter(m => m.q === pessoa).sort((a, b) => a.d < b.d ? -1 : 1);
   const [form, setForm] = useState<Record<string, string>>({});
   const vol = { Ale: volumeSemanal(t, 'Ale'), Yas: volumeSemanal(t, 'Yas') };
+  const meta = t.metaPeso?.[pessoa];
   const salvarMed = () => {
     const m: any = { d: hoje, q: pessoa }; CAMPOS_MED.forEach(([k]) => { const v = num(form[k as string] || ''); if (v != null) m[k] = v; });
     if (Object.keys(m).length <= 2) return;
@@ -259,30 +189,87 @@ function Evolucao({ t, hoje, pessoa, setPessoa, busy, gravar }: { t: Treinos; ho
   };
   return <>
     <section className="card">
-      <div className="section-title"><div><span className="eyebrow">EVOLUÇÃO DAS CARGAS</span><h2>{pessoa}</h2></div><QuemToggle pessoa={pessoa} setPessoa={p => { setPessoa(p); setExSel(''); }} /></div>
+      <div className="section-title"><div><span className="eyebrow">EVOLUÇÃO DAS CARGAS</span><h2>{pessoa}</h2></div><QuemToggle pessoa={pessoa} setPessoa={setPessoa} /></div>
       {!usados.length ? <p className="muted">Registre as cargas na aba Treinar e a evolução de cada exercício aparece aqui.</p> : <>
-        <label className="tr-sel">Exercício <select value={exSel || usados[0]} onChange={e => setExSel(e.target.value)}>{usados.map(id => <option key={id} value={id}>{exPorId(t, id).nome}</option>)}</select></label>
-        {(() => { const e = evolucao(t, pessoa, exSel || usados[0]); return <>
+        <label className="tr-sel">Exercício <select value={sel} onChange={e => setExSel(e.target.value)}>{usados.map(id => <option key={id} value={id}>{exPorId(t, id).nome}</option>)}</select></label>
+        {(() => { const e = evolucao(t, pessoa, sel); return <>
           <Linha pts={e.pts.map(p => ({ d: p.d, v: p.kg || p.r }))} cor={COR[pessoa]} unidade={e.pts.some(p => p.kg) ? 'kg' : 'reps'} />
           {e.rec && e.rec.kg > 0 && <p className="tr-rec">🏆 Recorde: <b>{fmtKg(e.rec.kg)} × {e.rec.r}</b> em {deIso(e.rec.d).toLocaleDateString('pt-BR')}</p>}</>; })()}
-        {recs.length > 0 && <><h3 className="rit-h3">Recordes pessoais</h3><ul className="tr-recs">{recs.map(x => <li key={x.id}><span>{x.nome}</span><b>{fmtKg(x.rec!.kg)} × {x.rec!.r}</b><small>{deIso(x.rec!.d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</small></li>)}</ul></>}
+        {recs.length > 0 && <><h3 className="rit-h3">Recordes pessoais</h3><ul className="tr-recs">{recs.map(x => <li key={x.id}><span>{x.nome}</span><b>{fmtKg(x.rec!.kg)} × {x.rec!.r}</b><small>{dm(x.rec!.d)}</small></li>)}</ul></>}
       </>}
     </section>
     <section className="card">
       <span className="eyebrow">PESO E MEDIDAS · {pessoa.toUpperCase()}</span>
-      {meds.length > 0 && <>{(() => { const pk = meds.filter(m => m.kg != null).map(m => ({ d: m.d, v: m.kg! })); return pk.length ? <Linha pts={pk} cor={COR[pessoa]} /> : null; })()}
-        <div className="tr-meds">{CAMPOS_MED.map(([k, n, u]) => { const l = meds.filter(m => m[k] != null); if (!l.length) return null; const ult = l[l.length - 1][k] as number, pri = l[0][k] as number, dif = ult - pri;
-          return <div key={k}><small>{n}</small><b>{String(ult).replace('.', ',')} {u}</b>{l.length > 1 && <em className={dif > 0 ? 'up' : dif < 0 ? 'down' : ''}>{dif > 0 ? '+' : ''}{String(Math.round(dif * 10) / 10).replace('.', ',')} desde {deIso(l[0].d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</em>}</div>; })}</div></>}
-      <div className="tr-med-form">{CAMPOS_MED.map(([k, n, u]) => <label key={k}>{n} ({u})<input inputMode="decimal" value={form[k as string] || ''} placeholder={String((meds.filter(m => m[k] != null).pop()?.[k] as number | undefined) ?? '').replace('.', ',')} onChange={e => setForm({ ...form, [k]: e.target.value })} /></label>)}</div>
+      {(() => { const pk = meds.filter(m => m.kg != null).map(m => ({ d: m.d, v: m.kg! })); return pk.length ? <Linha pts={pk} cor={COR[pessoa]} meta={meta} /> : null; })()}
+      {meds.length > 0 && <div className="tr-meds">{CAMPOS_MED.map(([k, n, u]) => { const l = meds.filter(m => m[k] != null); if (!l.length) return null; const ult = l[l.length - 1][k] as number, pri = l[0][k] as number, dif = ult - pri;
+        return <div key={k}><small>{n}</small><b>{String(ult).replace('.', ',')} {u}</b>{l.length > 1 && <em>{dif > 0 ? '+' : ''}{String(Math.round(dif * 10) / 10).replace('.', ',')} desde {dm(l[0].d)}</em>}{k === 'kg' && meta ? <em>{Math.abs(meta - ult) < .05 ? 'meta atingida 🎉' : `faltam ${String(Math.round(Math.abs(meta - ult) * 10) / 10).replace('.', ',')} kg`}</em> : null}</div>; })}</div>}
+      <div className="tr-med-form">{CAMPOS_MED.map(([k, n, u]) => <label key={k}>{n} ({u})<input inputMode="decimal" value={form[k as string] || ''} placeholder={String((meds.filter(m => m[k] != null).pop()?.[k] as number | undefined) ?? '').replace('.', ',')} onChange={e => setForm({ ...form, [k]: e.target.value })} /></label>)}
+        <label>Meta de peso<input inputMode="decimal" defaultValue={meta != null ? String(meta).replace('.', ',') : ''} placeholder="kg" onBlur={e => { const v = num(e.target.value); if (v !== meta && (v == null || (v >= 20 && v <= 300))) { const mp = { ...(t.metaPeso || {}) }; if (v == null) delete mp[pessoa]; else mp[pessoa] = v; gravar({ ...t, metaPeso: mp }, `Meta de peso de ${pessoa}${v ? ': ' + String(v).replace('.', ',') + ' kg' : ' removida'}`); } }} /></label></div>
       <button className="secondary" disabled={busy || !CAMPOS_MED.some(([k]) => num(form[k as string] || '') != null)} onClick={salvarMed}><Plus size={15} /> Registrar medidas de hoje</button>
-      <p className="muted">Uma pesagem a cada 1–2 semanas, de manhã e em jejum, já mostra a tendência.</p>
+      <p className="muted">Uma pesagem a cada 1–2 semanas, de manhã e em jejum, já mostra a tendência. O app lembra quando passar de 2 semanas.</p>
     </section>
+    <Fotos t={t} pessoa={pessoa} hoje={hoje} busy={busy} gravar={gravar} />
     <section className="card">
       <span className="eyebrow">SÉRIES POR SEMANA POR MÚSCULO</span>
       <p className="muted">Calculado das fichas e da agenda (exercício principal conta 1 série; músculo auxiliar conta meia).</p>
       <table className="tr-vol"><thead><tr><th>Músculo</th>{PESSOAS.map(q => <th key={q}>{q}</th>)}</tr></thead>
         <tbody>{GRUPOS.map(g => <tr key={g}><td>{g}</td>{PESSOAS.map(q => { const v = vol[q][g]; return <td key={q}><span className="tr-vol-bar"><i style={{ width: Math.min(100, v / 20 * 100) + '%', background: COR[q] }} /></span>{String(Math.round(v * 2) / 2).replace('.', ',')}</td>; })}</tr>)}</tbody></table>
       <p className="muted">Como referência geral, muita gente cresce bem com algo entre 10 e 20 séries semanais por músculo. Na volta à academia, começar mais perto de 10 ajuda a recuperar.</p>
+    </section>
+  </>;
+}
+
+function FotoMini({ id, onApagar }: { id: string; onApagar: () => void }) {
+  const [src, setSrc] = useState(''), [erro, setErro] = useState(false), [grande, setGrande] = useState(false);
+  useEffect(() => { let vivo = true; carregarFoto(id).then(s => vivo && setSrc(s)).catch(() => vivo && setErro(true)); return () => { vivo = false; }; }, [id]);
+  return <>{src ? <button className="tr-foto" onClick={() => setGrande(true)} aria-label="Ver foto"><img src={src} alt="" /></button> : <span className="tr-foto vazio">{erro ? '!' : '…'}</span>}
+    {grande && <div className="overlay" onClick={() => setGrande(false)}><div className="tr-foto-grande" onClick={e => e.stopPropagation()}><img src={src} alt="Foto de evolução" /><div><button className="secondary" onClick={() => { onApagar(); setGrande(false); }}><Trash2 size={15} /> Apagar</button><button className="primary" onClick={() => setGrande(false)}><X size={15} /> Fechar</button></div></div></div>}</>;
+}
+function Fotos({ t, pessoa, hoje, busy, gravar }: { t: Treinos; pessoa: Pessoa; hoje: string; busy: boolean; gravar: (t: Treinos, m: string) => Promise<any> }) {
+  const [enviando, setEnviando] = useState(false), [erro, setErro] = useState('');
+  const fotos = (t.fotos || []).filter(f => f.q === pessoa).sort((a, b) => a.d < b.d ? 1 : -1);
+  const add = async (file?: File) => {
+    if (!file) return; setEnviando(true); setErro('');
+    try { const id = await enviarFoto(file); await gravar({ ...t, fotos: [...(t.fotos || []), { id, d: hoje, q: pessoa }] }, `Foto de evolução de ${pessoa} salva`); }
+    catch { setErro('Não consegui salvar a foto. Tente de novo.'); } finally { setEnviando(false); }
+  };
+  return <section className="card">
+    <span className="eyebrow">FOTOS DE EVOLUÇÃO · {pessoa.toUpperCase()}</span>
+    <p className="muted">Ficam só no app de vocês e na planilha, protegidas pela trava de Face ID. Mesma luz, mesma pose, a cada 4 semanas.</p>
+    <div className="tr-fotos">
+      <label className={'tr-foto add' + (enviando || busy ? ' off' : '')}><Camera size={22} /><span>{enviando ? 'Salvando…' : 'Nova foto'}</span><input type="file" accept="image/*" disabled={enviando || busy} onChange={e => { add(e.target.files?.[0]); e.target.value = ''; }} /></label>
+      {fotos.map(f => <div key={f.id} className="tr-foto-item"><FotoMini id={f.id} onApagar={() => { apagarFoto(f.id); gravar({ ...t, fotos: (t.fotos || []).filter(x => x.id !== f.id) }, 'Foto apagada'); }} /><small>{dm(f.d)}</small></div>)}
+    </div>
+    {erro && <p className="tr-aviso">{erro}</p>}
+  </section>;
+}
+
+/* ---------------- Plano e orientações ---------------- */
+function Plano({ t, hoje, busy, gravar }: { t: Treinos; hoje: string; busy: boolean; gravar: (t: Treinos, m: string) => Promise<any> }) {
+  const fz = fase(t, hoje);
+  const etapas = [['1–2', 'Adaptação', `Até ${t.adapt?.Ale || 2} séries (Ale) e ${t.adapt?.Yas || 2} (Yas) por exercício, carga leve a moderada, 3–4 reps sobrando, sem falha.`], ['3–4', 'Aumentar volume', 'Séries da ficha aos poucos, 2–3 reps sobrando. Registrem cargas e como recuperaram.'], ['5–8', 'Progressão', 'Dupla progressão: complete todas as reps com boa técnica e só então suba a carga. 1–3 reps sobrando.'], ['9+', 'Reavaliar', 'Cargas, peso, medidas, frequência, sono e recuperação. Troquem exercícios só se pararem de evoluir.']];
+  return <>
+    <section className="card">
+      <span className="eyebrow">PLANO DE 8 SEMANAS</span>
+      <ol className="tr-etapas">{etapas.map(([s, n, d], k) => { const atual = (k === 0 && fz.sem <= 2) || (k === 1 && fz.sem >= 3 && fz.sem <= 4) || (k === 2 && fz.sem >= 5 && fz.sem <= 8) || (k === 3 && fz.sem > 8); return <li key={s} className={atual ? 'atual' : ''}><b>Semanas {s} · {n}</b><span>{d}</span></li>; })}</ol>
+      <h3 className="rit-h3">Em todo treino</h3>
+      <ul className="tr-param">
+        <li><b>Aquecimento</b> 5–10 min + 1–2 séries leves no primeiro exercício de cada músculo.</li>
+        <li><b>Descanso</b> 60–120 s; 120–180 s nos exercícios mais pesados (o cronômetro já sugere).</li>
+        <li><b>Repetições</b> 10–12 na maioria; 12–15 nos complementares.</li>
+        <li><b>Cardio</b> opcional, 10–15 min no fim (esteira, bike ou elíptico), sem roubar a recuperação.</li>
+        <li><b>Alimentação</b> lanche da tarde antes do treino, jantar com proteína depois, e água ao longo do dia. Metas de calorias e proteína só com peso, altura e rotina atualizados (de preferência com nutricionista).</li>
+      </ul>
+    </section>
+    <section className="card">
+      <span className="eyebrow">SUGESTÕES PARA AS FICHAS</span>
+      <ul className="tr-sugs">{SUGESTOES.map(s => { const ok = sugestaoAplicada(t, s.id); return <li key={s.id} className={ok ? 'ok' : ''}><div><b>{s.titulo}</b><span>{s.texto}</span></div>
+        {ok ? <span className="tr-sug-ok"><Check size={15} /> Aplicada</span> : <button className="secondary" disabled={busy} onClick={() => gravar(aplicarSugestao(t, s.id), `Ficha ajustada: ${s.titulo}`)}>Aplicar</button>}</li>; })}</ul>
+      <ul className="tr-param">
+        <li><b>Revezamento.</b> Os exercícios iguais nas duas fichas aparecem com a marca “revezar”: no modo dupla, o app passa a vez sozinho.</li>
+        <li><b>Seg/ter e qui/sex seguidos</b> funcionam porque superior e inferior se alternam: cada região descansa 72 h.</li>
+      </ul>
+      <p className="muted">As fichas são uma proposta inicial. Mostrem para um profissional de educação física; dá para desfazer qualquer ajuste na aba Fichas.</p>
     </section>
   </>;
 }
@@ -300,7 +287,7 @@ function Fichas({ t, pessoa, setPessoa, busy, gravar }: { t: Treinos; pessoa: Pe
   return <>
     <section className="card">
       <div className="section-title"><div><span className="eyebrow">FICHA {f} · {NOME_FICHA[f].toUpperCase()}</span><h2>{pessoa}</h2></div><QuemToggle pessoa={pessoa} setPessoa={setPessoa} /></div>
-      <div className="chips" role="group" aria-label="Ficha">{(['A', 'B'] as Ficha[]).map(x => <button key={x} className={f === x ? 'selected' : ''} aria-pressed={f === x} onClick={() => setF(x)}>Treino {x} · {NOME_FICHA[x]}</button>)}</div>
+      <div className="chips" role="group" aria-label="Ficha">{(['A', 'B'] as Ficha[]).map(x => <button key={x} className={f === x ? 'selected' : ''} style={f === x ? { background: COR_FICHA[x], borderColor: COR_FICHA[x] } : undefined} aria-pressed={f === x} onClick={() => setF(x)}>Treino {x} · {NOME_FICHA[x]}</button>)}</div>
       <ol className="tr-ficha-lista">{lista.map((it, i) => { const e = exPorId(t, it.ex); return <li key={it.ex + i}>
         <div><b>{e.nome}</b><small>{e.grupo}{semAqui.includes(it.ex) ? ' · sem aparelho nesta academia: troca automática' : ''}</small></div>
         <div className="tr-ficha-ctrl">
@@ -332,6 +319,7 @@ function Fichas({ t, pessoa, setPessoa, busy, gravar }: { t: Treinos; pessoa: Pe
         <option value="">Folga</option><option value="A">A · Sup</option><option value="B">B · Inf</option></select></label>)}</div>
       <div className="tr-cfg">
         <label>Meta por semana<select value={t.meta} disabled={busy} onChange={e => gravar({ ...t, meta: Number(e.target.value) }, 'Meta semanal ajustada')}>{[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} treinos</option>)}</select></label>
+        <label>Séries na adaptação (sem. 1–2)<select value={t.adapt?.[pessoa] || 2} disabled={busy} onChange={e => gravar({ ...t, adapt: { ...(t.adapt || {}), [pessoa]: Number(e.target.value) } }, `Adaptação de ${pessoa}: ${e.target.value} séries`)}>{[2, 3].map(n => <option key={n} value={n}>{pessoa}: até {n} séries</option>)}</select></label>
         <label>Início do plano<input type="date" value={t.inicio} disabled={busy} onChange={e => e.target.value && gravar({ ...t, inicio: segunda(e.target.value) }, 'Início do plano ajustado')} /></label>
       </div>
       <p className="muted">O início define a semana do plano (adaptação nas semanas 1 e 2) e conta a partir da segunda-feira.</p>
@@ -348,34 +336,3 @@ function Fichas({ t, pessoa, setPessoa, busy, gravar }: { t: Treinos; pessoa: Pe
 }
 
 /* ---------------- Plano e orientações ---------------- */
-function Plano({ t, hoje }: { t: Treinos; hoje: string }) {
-  const fz = fase(t, hoje);
-  const etapas = [['1–2', 'Adaptação', '2 séries por exercício, carga leve a moderada, 3–4 reps sobrando, sem falha.'], ['3–4', 'Aumentar volume', 'Séries da ficha aos poucos, 2–3 reps sobrando. Registrem cargas e como recuperaram.'], ['5–8', 'Progressão', 'Dupla progressão: complete todas as reps com boa técnica e só então suba a carga. 1–3 reps sobrando.'], ['9+', 'Reavaliar', 'Cargas, peso, medidas, frequência, sono e recuperação. Troquem exercícios só se pararem de evoluir.']];
-  return <>
-    <section className="card">
-      <span className="eyebrow">PLANO DE 8 SEMANAS</span>
-      <ol className="tr-etapas">{etapas.map(([s, n, d], k) => { const atual = (k === 0 && fz.sem <= 2) || (k === 1 && fz.sem >= 3 && fz.sem <= 4) || (k === 2 && fz.sem >= 5 && fz.sem <= 8) || (k === 3 && fz.sem > 8); return <li key={s} className={atual ? 'atual' : ''}><b>Semanas {s} · {n}</b><span>{d}</span></li>; })}</ol>
-      <h3 className="rit-h3">Em todo treino</h3>
-      <ul className="tr-param">
-        <li><b>Aquecimento</b> 5–10 min + 1–2 séries leves no primeiro exercício de cada músculo.</li>
-        <li><b>Descanso</b> 60–120 s; 120–180 s nos exercícios mais pesados (o cronômetro já sugere).</li>
-        <li><b>Repetições</b> 10–12 na maioria; 12–15 nos complementares.</li>
-        <li><b>Cardio</b> opcional, 10–15 min no fim (esteira, bike ou elíptico), sem roubar a recuperação.</li>
-        <li><b>Alimentação</b> lanche da tarde antes do treino, jantar com proteína depois, e água ao longo do dia. Metas de calorias e proteína só com peso, altura e rotina atualizados (de preferência com nutricionista).</li>
-      </ul>
-    </section>
-    <section className="card">
-      <span className="eyebrow">PONTOS PARA VALIDAR COM O PROFESSOR</span>
-      <ul className="tr-param">
-        <li><b>Stiff mais cedo.</b> É o exercício mais técnico do treino B e pesa na lombar. Fazê-lo logo depois do leg press, com o corpo descansado, é mais seguro que no fim.</li>
-        <li><b>Posterior de ombro.</b> As fichas têm muito empurrar e puxar, mas nada direto para o deltoide posterior. Um crucifixo inverso ou face pull (2×15) no treino A ajuda postura e equilíbrio dos ombros.</li>
-        <li><b>Volume da Yas no B.</b> São 8 exercícios e 20 séries: em academia cheia pode passar de 60 min. Se apertar, abdutora e abdominal podem ir para o treino A.</li>
-        <li><b>Peito da Yas.</b> Com 2 séries de supino por treino, o peitoral fica com cerca de 4 séries diretas por semana, bem abaixo dos outros músculos. Para manter os superiores proporcionais, vale subir o supino para 3 séries na fase de progressão.</li>
-        <li><b>Revezamento.</b> Os exercícios iguais nas duas fichas aparecem com a marca “revezar”: um faz a série enquanto o outro descansa, o que já cobre os 60–120 s de intervalo.</li>
-        <li><b>Braços do Ale.</b> Bíceps e tríceps com 4 séries diretas por semana (mais o trabalho indireto) é bom para começar. Na fase de progressão, dá para subir para 3 séries.</li>
-        <li><b>Seg/ter e qui/sex seguidos.</b> Funciona porque superior e inferior se alternam: cada região descansa 72 h até o próximo estímulo.</li>
-      </ul>
-      <p className="muted">As fichas são uma proposta inicial. Mostrem para um profissional de educação física e ajustem na aba Fichas.</p>
-    </section>
-  </>;
-}

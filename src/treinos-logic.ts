@@ -18,6 +18,8 @@ export type Treinos = {
   fichas: Record<Pessoa, Record<Ficha, ItemFicha[]>>;
   sessoes: Sessao[]; medidas: Medida[];
   exCustom: Exercicio[]; academia?: string; semAparelho?: Record<string, string[]>;
+  ajustes?: Partial<Record<Pessoa, Record<string, string>>>; fotos?: { id: string; d: string; q: Pessoa }[];
+  metaPeso?: Partial<Record<Pessoa, number>>; lembreteHora?: number; adapt?: Partial<Record<Pessoa, number>>;
 };
 
 export const ACADEMIAS = ['Pratique Fitness Castelo', 'New Gym Castelo'];
@@ -77,7 +79,7 @@ export const EXERCICIOS: Exercicio[] = [
 const f = (ex: string, s: number, r = '12'): ItemFicha => ({ ex, s, r });
 export const FICHAS_PADRAO: Record<Pessoa, Record<Ficha, ItemFicha[]>> = {
   Ale: {
-    A: [f('supino-maquina', 3), f('puxada-alta', 3), f('supino-inclinado-halteres', 2), f('remada-baixa', 3), f('elevacao-lateral', 2), f('rosca-direta', 2), f('triceps-polia', 2)],
+    A: [f('supino-maquina', 3), f('puxada-alta', 3), f('supino-inclinado-halteres', 3), f('remada-baixa', 3), f('elevacao-lateral', 3), f('rosca-direta', 3), f('triceps-polia', 3)],
     B: [f('leg-press-45', 3), f('cadeira-extensora', 3), f('cadeira-flexora', 3), f('stiff-halteres', 3), f('panturrilha-maquina', 3), f('abdominal', 3)],
   },
   Yas: {
@@ -93,7 +95,7 @@ export const somaDias = (d: string, n: number) => { const x = deIso(d); x.setDat
 
 export function novoTreinos(hoje: string): Treinos {
   const dow = deIso(hoje).getDay(), inicio = dow === 0 || dow === 6 ? somaDias(segunda(hoje), 7) : segunda(hoje);
-  return { inicio, meta: 4, semana: { ...SEMANA_PADRAO }, fichas: JSON.parse(JSON.stringify(FICHAS_PADRAO)), sessoes: [], medidas: [], exCustom: [], academia: ACADEMIAS[0], semAparelho: {} };
+  return { adapt: { Ale: 3, Yas: 2 }, inicio, meta: 4, semana: { ...SEMANA_PADRAO }, fichas: JSON.parse(JSON.stringify(FICHAS_PADRAO)), sessoes: [], medidas: [], exCustom: [], academia: ACADEMIAS[0], semAparelho: {} };
 }
 /** Completa dados antigos/parciais com os padrões. */
 export function lerTreinos(raw: any, hoje: string): Treinos {
@@ -109,10 +111,11 @@ export const exPorId = (t: Treinos, id: string): Exercicio => todosExercicios(t)
 export const fichaDoDia = (t: Treinos, d: string): Ficha | null => t.semana[String(deIso(d).getDay())] || null;
 
 /** Fase do plano de 8 semanas a partir do início. */
-export function fase(t: Treinos, hoje: string) {
+export function fase(t: Treinos, hoje: string, q?: Pessoa) {
+  const ad = (q && t.adapt?.[q]) || 2;
   const sem = Math.floor((deIso(hoje).getTime() - deIso(segunda(t.inicio)).getTime()) / (7 * 864e5)) + 1;
-  if (sem < 1) return { sem, nome: 'Começa em breve', rir: '3–4', maxSeries: 2, texto: 'O plano começa na próxima segunda.' };
-  if (sem <= 2) return { sem, nome: 'Adaptação', rir: '3–4', maxSeries: 2, texto: 'Só 2 séries por exercício, carga leve a moderada, 3–4 repetições sobrando e nada de falha. Aprendam os ajustes dos aparelhos.' };
+  if (sem < 1) return { sem, nome: 'Começa em breve', rir: '3–4', maxSeries: ad, texto: 'O plano começa na próxima segunda.' };
+  if (sem <= 2) return { sem, nome: 'Adaptação', rir: '3–4', maxSeries: ad, texto: `Até ${ad} séries por exercício, carga leve a moderada, 3–4 repetições sobrando e nada de falha. Aprendam os ajustes dos aparelhos.` };
   if (sem <= 4) return { sem, nome: 'Aumentando o volume', rir: '2–3', maxSeries: 99, texto: 'Subam para as séries da ficha aos poucos, conforme a recuperação. Cargas sobem com calma, 2–3 repetições sobrando.' };
   if (sem <= 8) return { sem, nome: 'Progressão', rir: '1–3', maxSeries: 99, texto: 'Sobrecarga progressiva: quando completar todas as séries com boa execução, suba a carga. 1–3 repetições sobrando.' };
   return { sem, nome: 'Reavaliar', rir: '1–3', maxSeries: 99, texto: 'Passaram as 8 semanas: avaliem cargas, peso, medidas, recuperação e frequência. Só troquem exercícios se pararem de evoluir.' };
@@ -145,7 +148,7 @@ export function sugestao(t: Treinos, q: Pessoa, item: ItemFicha, exId: string, h
   const kg = Math.max(0, ...u.s.map(s => s.kg || 0));
   const bateu = feitas.length >= seriesAlvo(item, maxSeries) && feitas.every(s => (s.r || 0) >= alvo);
   if (exPorId(t, exId).peso === 'tempo') return { tipo: 'manter' as const, texto: 'Tente segurar alguns segundos a mais.' };
-  if (maxSeries <= 2) return { tipo: 'manter' as const, texto: 'Adaptação: mantenha a carga e capriche na técnica.' };
+  if (maxSeries < 99) return { tipo: 'manter' as const, texto: 'Adaptação: mantenha a carga e capriche na técnica.' };
   if (bateu && kg > 0) return { tipo: 'subir' as const, texto: `Bateu ${alvo} reps em todas: pode subir a carga (a menor subida que houver).` };
   return { tipo: 'manter' as const, texto: kg ? `Mantenha ${fmtKg(kg)} até fazer ${alvo} reps em todas as séries.` : `Busque ${alvo} repetições em todas as séries.` };
 }
@@ -236,3 +239,101 @@ export function gravarSessao(t: Treinos, s: Sessao): Treinos {
   return { ...t, sessoes: [...t.sessoes.filter(x => !(x.q === s.q && x.d === s.d)), limpa].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.q < b.q ? -1 : 1) };
 }
 export const youtube = (nome: string) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent('como fazer ' + nome + ' execução correta');
+
+export const COR_PESSOA: Record<Pessoa, string> = { Ale: '#1f3d30', Yas: '#d9714a' };
+export const COR_FICHA: Record<Ficha | 'L', string> = { A: '#5b8fa8', B: '#9b7bb5', L: '#8a8f80' };
+/** Degrau de carga: halteres sobem de 2 em 2 kg; máquinas e barras, 2,5 kg. */
+export const passoKg = (e: Exercicio) => /halter/i.test(e.equip) && !/barra/i.test(e.equip) ? 2 : 2.5;
+/** Carga para preencher a próxima série: a do próprio treino, senão a sugerida pela progressão, senão a última. */
+export function cargaSugerida(t: Treinos, q: Pessoa, item: ItemFicha, exId: string, dia: string, maxSeries: number, k = 0): number | undefined {
+  const u = ultimo(t, q, exId, dia); if (!u) return undefined;
+  const kg = u.s[k]?.kg ?? u.s[u.s.length - 1]?.kg; if (kg == null) return undefined;
+  const sug = sugestao(t, q, item, exId, dia, maxSeries);
+  return sug.tipo === 'subir' ? Math.round((Math.max(0, ...u.s.map(s => s.kg || 0)) + passoKg(exPorId(t, exId))) * 10) / 10 : kg;
+}
+/** Resumo de um treino recém-salvo: séries, volume, duração e recordes batidos. */
+export function resumoSessao(t: Treinos, s: Sessao) {
+  const series = s.ex.reduce((a, e) => a + e.s.length, 0);
+  const volume = s.ex.reduce((a, e) => a + e.s.reduce((x, z) => x + (z.kg || 0) * (z.r || 0), 0), 0);
+  const antes = t.sessoes.filter(x => x.q === s.q && x.d < s.d);
+  const recordes = s.ex.map(e => {
+    const kg = Math.max(0, ...e.s.map(z => z.kg || 0)); if (!kg) return null;
+    const prev = Math.max(0, ...antes.flatMap(x => x.ex.filter(y => y.id === e.id).flatMap(y => y.s.map(z => z.kg || 0))));
+    return prev > 0 && kg > prev ? { id: e.id, nome: exPorId(t, e.id).nome, kg, antes: prev } : null;
+  }).filter(Boolean) as { id: string; nome: string; kg: number; antes: number }[];
+  const mesPassado = somaDias(s.d, -30);
+  const ganhos = s.ex.map(e => { const kg = Math.max(0, ...e.s.map(z => z.kg || 0)); const velho = antes.filter(x => x.d <= mesPassado).reverse().find(x => x.ex.some(y => y.id === e.id)); const v = velho ? Math.max(0, ...velho.ex.find(y => y.id === e.id)!.s.map(z => z.kg || 0)) : 0; return kg && v && kg > v ? { nome: exPorId(t, e.id).nome, mais: Math.round((kg - v) * 10) / 10 } : null; }).filter(Boolean) as { nome: string; mais: number }[];
+  return { series, volume: Math.round(volume), dur: s.dur, recordes, ganho: ganhos.sort((a, b) => b.mais - a.mais)[0] || null };
+}
+/** Dias de treino que passaram sem check (não conta hoje). */
+export function faltas(t: Treinos, q: Pessoa, de: string, hoje: string) {
+  const l: string[] = []; const ini = de < t.inicio ? t.inicio : de;
+  for (let d = ini; d < hoje; d = somaDias(d, 1)) if (fichaDoDia(t, d) && !treinou(t, q, d)) l.push(d);
+  return l;
+}
+/** Dias do ano para o calendário (quem treinou e se era dia planejado). */
+export function calendarioAno(t: Treinos, ano: number, hoje: string) {
+  const ini = segunda(`${ano}-01-01`), fim = `${ano}-12-31`, dias: { d: string; Ale: boolean; Yas: boolean; plan: boolean; fora: boolean }[] = [];
+  for (let d = ini; d <= somaDias(segunda(fim), 6); d = somaDias(d, 1)) dias.push({ d, Ale: treinou(t, 'Ale', d), Yas: treinou(t, 'Yas', d), plan: d >= t.inicio && d <= hoje && !!fichaDoDia(t, d), fora: d.slice(0, 4) !== String(ano) || d > hoje });
+  return dias;
+}
+/** Maior sequência de semanas batendo a meta, desde o início. */
+function maiorSequencia(t: Treinos, q: Pessoa, hoje: string) {
+  let melhor = 0, atual = 0;
+  for (let s = segunda(t.inicio); s <= segunda(hoje); s = somaDias(s, 7)) { if (diasTreinados(t, q, s, somaDias(s, 6)) >= t.meta) { atual++; melhor = Math.max(melhor, atual); } else if (s < segunda(hoje)) atual = 0; }
+  return melhor;
+}
+export function conquistas(t: Treinos, q: Pessoa, hoje: string) {
+  const total = new Set(t.sessoes.filter(s => s.q === q).map(s => s.d)).size, seq = maiorSequencia(t, q, hoje);
+  const recs = recordes(t, q).filter(r => r.pts.length > 1 && r.rec && r.rec.kg > r.pts[0].kg).length;
+  const jun = juntos(t, '2000-01-01', hoje);
+  return [
+    { id: 'primeiro', emoji: '🌱', nome: 'Primeiro treino', ok: total >= 1 },
+    { id: 'semana', emoji: '✅', nome: 'Semana completa', ok: seq >= 1 },
+    { id: 'seq4', emoji: '🔥', nome: '4 semanas seguidas', ok: seq >= 4 },
+    { id: 'seq8', emoji: '🏅', nome: '8 semanas: plano completo', ok: seq >= 8 },
+    { id: 't25', emoji: '💪', nome: '25 treinos', ok: total >= 25 },
+    { id: 't50', emoji: '🥈', nome: '50 treinos', ok: total >= 50 },
+    { id: 't100', emoji: '🥇', nome: '100 treinos', ok: total >= 100 },
+    { id: 'rec', emoji: '🏆', nome: 'Primeiro recorde', ok: recs >= 1 },
+    { id: 'rec10', emoji: '📈', nome: '10 exercícios evoluídos', ok: recs >= 10 },
+    { id: 'juntos', emoji: '👫', nome: '10 treinos juntos', ok: jun >= 10 },
+  ];
+}
+/** Últimas sessões de um exercício (mais recente primeiro). */
+export const historicoEx = (t: Treinos, q: Pessoa, exId: string, n = 5) => sessoesDe(t, q).filter(s => s.ex.some(e => e.id === exId)).reverse().slice(0, n).map(s => ({ d: s.d, s: s.ex.find(e => e.id === exId)!.s }));
+
+/** Sugestões do plano que podem ser aplicadas com um toque. */
+export const SUGESTOES = [
+  { id: 'stiff', titulo: 'Stiff logo depois do leg press', texto: 'É o exercício mais técnico do treino B e pesa na lombar: melhor fazer com o corpo descansado.' },
+  { id: 'posterior', titulo: 'Crucifixo inverso 2×15 no treino A', texto: 'As fichas não têm nada direto para o posterior de ombro, que ajuda a postura e o equilíbrio.' },
+  { id: 'supinoYas', titulo: 'Supino da Yas com 3 séries', texto: 'O peito dela fica com cerca de 4 séries por semana, bem abaixo dos outros músculos.' },
+  { id: 'bYas', titulo: 'Abdutora e abdominal da Yas no treino A', texto: 'O treino B dela tem 8 exercícios e 20 séries: pode passar de 60 min com a academia cheia.' },
+] as const;
+export type SugestaoId = typeof SUGESTOES[number]['id'];
+export function sugestaoAplicada(t: Treinos, id: SugestaoId) {
+  if (id === 'stiff') return PESSOAS.every(q => { const l = t.fichas[q].B.map(i => i.ex), a = l.indexOf('leg-press-45'), b = l.indexOf('stiff-halteres'); return a < 0 || b < 0 || b === a + 1; });
+  if (id === 'posterior') return PESSOAS.every(q => t.fichas[q].A.some(i => i.ex === 'crucifixo-inverso' || i.ex === 'face-pull'));
+  if (id === 'supinoYas') return (t.fichas.Yas.A.find(i => i.ex === 'supino-maquina')?.s || 3) >= 3;
+  return !t.fichas.Yas.B.some(i => i.ex === 'cadeira-abdutora' || i.ex === 'abdominal');
+}
+export function aplicarSugestao(t: Treinos, id: SugestaoId): Treinos {
+  const fichas = JSON.parse(JSON.stringify(t.fichas)) as Treinos['fichas'];
+  if (id === 'stiff') PESSOAS.forEach(q => { const l = fichas[q].B, b = l.findIndex(i => i.ex === 'stiff-halteres'); if (b < 0) return; const [x] = l.splice(b, 1); const a = l.findIndex(i => i.ex === 'leg-press-45'); l.splice(a + 1, 0, x); });
+  if (id === 'posterior') PESSOAS.forEach(q => { const l = fichas[q].A; if (l.some(i => i.ex === 'crucifixo-inverso' || i.ex === 'face-pull')) return; const k = l.findIndex(i => i.ex === 'elevacao-lateral'); l.splice(k < 0 ? l.length : k + 1, 0, { ex: 'crucifixo-inverso', s: 2, r: '15' }); });
+  if (id === 'supinoYas') fichas.Yas.A = fichas.Yas.A.map(i => i.ex === 'supino-maquina' ? { ...i, s: 3 } : i);
+  if (id === 'bYas') { const mover = fichas.Yas.B.filter(i => i.ex === 'cadeira-abdutora' || i.ex === 'abdominal'); fichas.Yas.B = fichas.Yas.B.filter(i => !mover.includes(i)); fichas.Yas.A = [...fichas.Yas.A, ...mover.filter(m => !fichas.Yas.A.some(i => i.ex === m.ex))]; }
+  return { ...t, fichas };
+}
+/** Proteína planejada no cardápio para um dia (g por pessoa). */
+export function proteinaDoDia(data: any, d: string, pessoa: Pessoa, receitas: { id: string; p: number }[]) {
+  const idx = (deIso(d).getDay() + 6) % 7, perfil = (data.profiles || []).find((p: any) => p.name === pessoa), porc = Number(perfil?.portions || 1);
+  let g = 0, n = 0;
+  Object.entries(data.plan || {}).forEach(([k, v]: [string, any]) => { if (!k.startsWith(idx + '-')) return; const r = receitas.find(x => x.id === v?.recipe); if (r && r.p) { g += r.p * porc; n++; } });
+  return n ? { g: Math.round(g), refeicoes: n } : null;
+}
+/** Precisa pesar? (última pesagem há mais de 14 dias ou nunca) */
+export function precisaPesar(t: Treinos, q: Pessoa, hoje: string) {
+  const ult = t.medidas.filter(m => m.q === q && m.kg != null).map(m => m.d).sort().pop();
+  return !ult || somaDias(ult, 14) <= hoje;
+}
