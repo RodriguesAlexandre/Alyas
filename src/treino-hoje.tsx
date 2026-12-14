@@ -7,7 +7,7 @@ import { allRecipes } from './data';
 export default function TreinoHoje({ data, save, busy, ready, abrir }: { data: any; save: (d: any, m?: string) => Promise<any>; busy: boolean; ready: boolean; abrir: () => void }) {
   const hoje = iso(new Date()), t = lerTreinos(data.treinos, hoje), f = fichaDoDia(t, hoje);
   const algum = PESSOAS.some(q => treinou(t, q, hoje));
-  if (!data.treinos || (!f && !algum) || hoje < t.inicio) return null;
+  if ((!f && !algum) || hoje < t.inicio) return null;
   const marcar = (q: Pessoa) => { const r = alternarPresenca(t, q, hoje); if (r.erro) { abrir(); return; } save({ ...data, treinos: r.t }, r.marcou ? `${q} treinou hoje ✓` : 'Treino desmarcado'); };
   const prot = PESSOAS.map(q => ({ q, p: proteinaDoDia(data, hoje, q, allRecipes(data)) })).filter(x => x.p);
   const seq = Math.max(...PESSOAS.map(q => frequencia(t, q, hoje).seq));
