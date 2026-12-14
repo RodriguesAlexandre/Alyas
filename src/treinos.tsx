@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Dumbbell, Flame, Plus, Minus, ArrowUp, ArrowDown, Trash2, Repeat, Timer, X, TrendingUp, Users, PlayCircle, RotateCcw, Info } from 'lucide-react';
+import { Check, Dumbbell, Flame, Plus, Minus, ArrowUp, ArrowDown, Trash2, Repeat, Timer, X, TrendingUp, Users, PlayCircle, RotateCcw, Info, CalendarDays, ClipboardList, BookOpen } from 'lucide-react';
 import {
   PESSOAS, NOME_FICHA, GRUPOS, ACADEMIAS, FICHAS_PADRAO, lerTreinos, todosExercicios, exPorId, fichaDoDia, fase, seriesAlvo, repsAlvo, exEfetivo, ultimo, sugestao, fmtKg,
   compartilhados, frequencia, juntos, ultimasSemanas, mesesDoAno, volumeSemanal, evolucao, recordes, alternarPresenca, gravarSessao, segunda, somaDias, youtube,
@@ -48,12 +48,12 @@ export default function Treinos({ data, save, busy, ready }: Props) {
         <h2>{fHoje ? `Hoje: treino ${fHoje} · ${NOME_FICHA[fHoje]}` : 'Hoje é descanso'}</h2>
       </div>
         <button className="primary" disabled={!ready} onClick={() => abrirTreino(pessoa, hoje)}><Dumbbell size={18} /> {fHoje ? 'Começar treino' : 'Treino extra'}</button></div>
-      <div className="rit-vistas tr-abas" role="tablist" aria-label="Seções de treino">
-        {([['semana', 'Semana'], ['treinar', 'Treinar'], ['evolucao', 'Evolução'], ['fichas', 'Fichas'], ['plano', 'Plano']] as [Vista, string][]).map(([k, n]) =>
-          <button key={k} role="tab" aria-selected={vista === k} className={vista === k ? 'selected' : ''} onClick={() => setVista(k)}>{n}</button>)}
-      </div>
       {aviso && <p className="tr-aviso" role="status">{aviso}</p>}
     </section>
+    <nav className="tr-nav" role="tablist" aria-label="Seções de treino">
+      {([['semana', 'Semana', CalendarDays], ['treinar', 'Treinar', Dumbbell], ['evolucao', 'Evolução', TrendingUp], ['fichas', 'Fichas', ClipboardList], ['plano', 'Plano', BookOpen]] as [Vista, string, typeof Dumbbell][]).map(([k, n, Ic]) =>
+        <button key={k} role="tab" aria-selected={vista === k} className={vista === k ? 'ativo' : ''} onClick={() => { setVista(k); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Ic size={18} /><span>{n}</span></button>)}
+    </nav>
     {vista === 'semana' && <Semana t={t} hoje={hoje} busy={busy || !ready} onPresenca={presenca} onAbrir={abrirTreino} />}
     {vista === 'treinar' && <Treinar key={dia + pessoa} t={t} hoje={hoje} dia={dia} setDia={setDia} pessoa={pessoa} setPessoa={setPessoa} busy={busy || !ready} gravar={gravar} />}
     {vista === 'evolucao' && <Evolucao t={t} hoje={hoje} pessoa={pessoa} setPessoa={setPessoa} busy={busy || !ready} gravar={gravar} />}
